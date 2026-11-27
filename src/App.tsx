@@ -1753,8 +1753,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
     } else {
       const count = Math.max(1, Math.floor(Number(quantity) || 1))
       const groupId = crypto.randomUUID()
-      const unitPrices = splitMoneyAmount(purchasePriceInEur, count)
-      products = Array.from({ length: count }, (_, index) => ({
+      products = Array.from({ length: count }, () => ({
         id: crypto.randomUUID(),
         groupId,
         name: name.trim(),
@@ -1763,7 +1762,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
         shipping: 0,
         fees: 0,
         status: 'Auf Lager' as Status,
-        purchasePrice: unitPrices[index],
+        purchasePrice: purchasePriceInEur,
         quantity: 1,
         imageUrl,
         imageAttribution,
@@ -1785,10 +1784,10 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
       <input ref={receiptInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => { handleReceiptAttachment(e.target.files?.[0]); e.currentTarget.value = '' }}/>
       {selection && <div className="invoice-choice-grid">
-        <button type="button" className="invoice-choice featured" onClick={() => cameraInput.current?.click()}><span className="invoice-choice-icon"><Camera size={22}/></span><strong>Rechnung scannen</strong><small>Kamera öffnen und Beleg fotografieren</small><span className="choice-cta">Kamera starten <ExternalLink size={13}/></span></button>
-        <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
-        <button type="button" className="invoice-manual" onClick={() => setShowForm(true)}>Manuell erfassen</button>
-      </div>}
+        <button type="button" className="invoice-choice featured" onClick={() => setShowForm(true)}><span className="invoice-choice-icon"><Pencil size={22}/></span><strong>Manuell erfassen</strong><small>Produktdaten selbst eingeben</small><span className="choice-cta">Manuell starten <ExternalLink size={13}/></span></button>
+        <button type="button" className="invoice-choice" onClick={() => cameraInput.current?.click()}><span className="invoice-choice-icon"><Camera size={22}/></span><strong>Rechnung scannen</strong><small>Kamera öffnen und Beleg fotografieren</small><span className="choice-cta">Kamera starten <ExternalLink size={13}/></span></button>
+        <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><small>PDF oder Bild auswählen</small><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
+      </div>}>}
       {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceFile.name}</span></> : receiptPath ? <><FileText size={16}/><span>Beleg bereits gespeichert</span>{receiptUrl && <a href={receiptUrl} target="_blank" rel="noreferrer">Ansehen</a>}</> : <><FileText size={16}/><span>Kein Beleg angehängt</span></>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Scan-Datei</button><button type="button" onClick={() => receiptInput.current?.click()}><FileText size={14}/> Beleg anhängen</button></div></div>}
       {scanBusy && <div className="scan-progress"><div className="scan-progress-top"><span><RefreshCw size={14} className="spin"/> {scanStage}</span><strong>{scanProgress}%</strong></div><div className="progress-track"><i style={{width: scanProgress + '%'}}/></div><small>Die lokale KI analysiert Belegtext und Tabellenpositionen. Das Modell wird einmalig geladen (mehrere hundert MB) und danach im Browser zwischengespeichert. Deine Rechnung wird nicht an einen KI-Dienst hochgeladen.</small></div>}
       {scanError && <div className="inline-error">{scanError}</div>}
@@ -1816,7 +1815,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       </div> : <>
         <label className="field full"><span>Produktname *</span><input autoFocus required value={name} onChange={e=>setName(e.target.value)} placeholder="z. B. Pokémon ETB – Hidden Fates"/></label>
         <label className="field"><span>{product ? 'Stück' : 'Stückzahl *'}</span><input required type="number" min="1" step="1" disabled={Boolean(product)} value={product ? '1' : quantity} onChange={e=>setQuantity(e.target.value)}/></label>
-        <label className="field"><span>{product ? 'Einkaufspreis je Stück (' + purchaseCurrency + ') *' : 'Einkaufspreis gesamt (' + purchaseCurrency + ') *'}</span><input required type="number" min="0" step="0.01" inputMode="decimal" value={purchasePrice} onChange={e=>setPurchasePrice(e.target.value)} placeholder="0,00"/></label>
+        <label className="field"><span>{'Einkaufspreis je Stück (' + purchaseCurrency + ') *'}</span><input required type="number" min="0" step="0.01" inputMode="decimal" value={purchasePrice} onChange={e=>setPurchasePrice(e.target.value)} placeholder="0,00"/></label>
       </>}
       <details className="product-extra-details full">
         <summary>Weitere Angaben (optional)</summary>

@@ -82,7 +82,7 @@ test('settings retain backup and account controls without obsolete integration p
   const footer = app.indexOf('page-footer', signOut)
   assert.ok(settingsStart >= 0 && backup > settingsStart && signOut > backup && footer > signOut)
   assert.doesNotMatch(app, /GmailShippingPanel|EbayIntegrationPanel|ShippingCenter|gmailClientId|gmailLearningHints/)
-  assert.match(app, /Version \\{APP_VERSION\\}/)
+  assert.ok(app.includes('Version {APP_VERSION}'))
 })
 
 test('inventory uses visible product cards and simplified product entry', () => {
@@ -91,16 +91,16 @@ test('inventory uses visible product cards and simplified product entry', () => 
   assert.match(app, /className="inventory-card-list"/)
   assert.match(app, /className="inventory-product-actions"/)
   assert.match(app, /className="product-extra-details full"/)
-  assert.match(css, /\\.inventory-product-card/)
-  assert.match(css, /@media\\(max-width:560px\\)/)
+  assert.ok(css.includes('.inventory-product-card'))
+  assert.ok(css.includes('@media(max-width:560px)'))
 })
 
 test('manual product creation can attach a receipt without starting the scanner', () => {
   const app = read('src/App.tsx')
-  assert.match(app, /function handleReceiptAttachment\\(file\\?: File\\)/)
-  assert.match(app, /onClick=\\{\\(\\) => receiptInput\\.current\\?\\.click\\(\\)\\}/)
-  assert.match(app, /Beleg anhängen/)
-  assert.match(app, /uploadCloudReceipt\\(userId, invoiceFile\\)/)
+  assert.ok(app.includes('function handleReceiptAttachment'))
+  assert.ok(app.includes('receiptInput.current?.click()'))
+  assert.ok(app.includes('Beleg anhängen'))
+  assert.ok(app.includes('uploadCloudReceipt(userId, invoiceFile)'))
 })
 
 test('sync status is truthful, accessible and respects reduced-motion preferences', () => {

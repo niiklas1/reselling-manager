@@ -1327,7 +1327,7 @@ function App() {
                   <div className="inventory-toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Produkte suchen..."/></div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div></div></div>
                   {products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter).length ? <ProductTable products={products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/> : <EmptyState icon={<Package size={22}/>} title="Ordner ist leer" text="Füge Produkte hinzu oder verschiebe bestehende Produkte über deren Bearbeiten-Menü in diesen Ordner."/>}
                 </>}
-              </div>>
+              </div>
             </>
           )}
 

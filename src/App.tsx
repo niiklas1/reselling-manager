@@ -98,12 +98,6 @@ function normalizeProductUnits(records: Array<Partial<Product>>): Product[] {
       imageAttribution: item.imageAttribution || '',
       imageLicense: item.imageLicense || '',
       receiptPath: typeof item.receiptPath === 'string' ? item.receiptPath : '',
-      incomingCarrier: typeof item.incomingCarrier === 'string' ? item.incomingCarrier : '',
-      incomingTrackingNumber: typeof item.incomingTrackingNumber === 'string' ? item.incomingTrackingNumber : '',
-      incomingTrackingUrl: typeof item.incomingTrackingUrl === 'string' ? item.incomingTrackingUrl : '',
-      outgoingCarrier: typeof item.outgoingCarrier === 'string' ? item.outgoingCarrier : '',
-      outgoingTrackingNumber: typeof item.outgoingTrackingNumber === 'string' ? item.outgoingTrackingNumber : '',
-      outgoingTrackingUrl: typeof item.outgoingTrackingUrl === 'string' ? item.outgoingTrackingUrl : '',
       quantity: 1,
     }
     if (count === 1) {

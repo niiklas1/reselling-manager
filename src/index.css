@@ -1080,3 +1080,23 @@ body{background:#f6f7f9}
   .invoice-toolbar-actions button{flex:1 1 auto;justify-content:center}
 }
 
+
+/* Custom inventory folder navigation */
+.folder-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:2px 0 18px}
+.folder-toolbar h2{margin:8px 0 4px;font-size:18px;color:var(--text-primary,#263448)}
+.folder-toolbar p{margin:0;color:var(--text-secondary,#8993a2);font-size:12px}
+.folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.folder-card{display:flex;align-items:stretch;gap:8px;min-width:0;padding:12px;border:1px solid #e4e8ef;border-radius:14px;background:#fff}
+.folder-open{display:grid;gap:8px;align-content:start;flex:1;min-width:0;border:0;background:transparent;padding:5px;text-align:left;cursor:pointer}
+.folder-visual{display:grid;place-items:center;width:52px;height:46px;border-radius:11px;background:#edf1fa;color:#647ca7}
+.folder-open strong{overflow-wrap:anywhere;color:#2d3b50;font-size:14px;font-weight:750}
+.folder-open small{color:#8b96a7;font-size:11px}
+.folder-actions{display:flex;flex-direction:column;gap:5px}
+.folder-actions button{display:grid;place-items:center;width:31px;height:31px;border:1px solid #e7eaf0;border-radius:8px;background:#fff;color:#7b8798;cursor:pointer}
+.folder-actions button:hover{background:#f3f5f9;color:#43546d}
+:root[data-theme="dark"] .folder-card{background:#171d31;border-color:#303a50}
+:root[data-theme="dark"] .folder-toolbar h2,:root[data-theme="dark"] .folder-open strong{color:#e7edf8}
+:root[data-theme="dark"] .folder-toolbar p,:root[data-theme="dark"] .folder-open small{color:#9da9be}
+:root[data-theme="dark"] .folder-visual{background:#27334a;color:#a8c1e4}
+:root[data-theme="dark"] .folder-actions button{background:#222b40;border-color:#3b465e;color:#bac5d7}
+@media(max-width:560px){.folder-toolbar{align-items:flex-start;flex-direction:column}.folder-toolbar>.button-primary{width:100%;justify-content:center}.folder-grid{grid-template-columns:minmax(0,1fr);gap:9px}.folder-card{padding:10px}}

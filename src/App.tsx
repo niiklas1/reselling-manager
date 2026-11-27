@@ -1,21 +1,18 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './components/AuthScreen'
-import EbayIntegrationPanel from './components/EbayIntegrationPanel'
-import ShippingCenter, { ShippingTrackingIntegrationPanel } from './components/ShippingCenter'
 import { supabase, CLOUD_RECEIPT_PREFIX, uploadCloudReceipt, downloadCloudReceipt, deleteCloudReceipt } from './lib/supabase'
 import {
-  ArrowDownToLine, ArrowUpRight, Bell, Box, ChartNoAxesCombined, ChevronDown,
+  ArrowDownToLine, ArrowUpRight, Box, ChartNoAxesCombined, ChevronDown,
   CircleHelp, LayoutDashboard, Menu, Package, Plus, Search, Settings,
   ShoppingBag, SlidersHorizontal, Sparkles, Wallet, X, Trash2, Pencil,
   CalendarDays, Tag, Truck, CheckCircle2, LoaderCircle, DollarSign,
-  Camera, FileText, FileUp, ImagePlus, Moon, Sun, ExternalLink, RefreshCw, HardDrive, Mail, PlugZap, LogOut
+  Camera, FileText, FileUp, ImagePlus, Moon, Sun, ExternalLink, RefreshCw, HardDrive, LogOut
 } from 'lucide-react'
 import { readInvoiceSource } from './lib/invoiceSource'
 import type { InvoiceLineItem } from './lib/invoiceScanner'
 import { enrichInvoiceProductNames } from './lib/productLookup'
 import { googleImagesUrl, searchProductImages, type ProductImageResult } from './lib/productImages'
-import { applyLearnedGmailMatch, createGmailLearningHint, mergeGmailLearningHint, rankGmailCandidatesWithAI, scanGmailForTracking, scoreProductMatch, type GmailLearningHint, type GmailTrackingCandidate, type ShippingDirection } from './lib/gmailShipping'
 import { CURRENCY_OPTIONS, convertAmountToEur, fetchEcbReferenceRates, formatBaseAmount, isSupportedCurrency, readCachedExchangeRates, saveCachedExchangeRates, type CurrencyCode, type ExchangeRateSnapshot } from './lib/currency'
 
 type Status = 'Auf Lager' | 'Verkauft'
@@ -46,7 +43,7 @@ type Product = {
   outgoingTrackingNumber?: string
   outgoingTrackingUrl?: string
 }
-type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Versand' | 'Auswertungen' | 'Integrationen' | 'Einstellungen'
+type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Auswertungen' | 'Einstellungen'
 
 type InvoiceDraftLine = InvoiceLineItem & {
   selected: boolean
@@ -550,9 +547,6 @@ function dataUrlToBlob(dataUrl: string): Blob {
 
 function App() {
   const [section, setSection] = useState<Section>('Übersicht')
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).has('ebay')) setSection('Integrationen')
-  }, [])
   const [dataError, setDataError] = useState('')
   const [authSession, setAuthSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -565,18 +559,11 @@ function App() {
   const [cloudLoadRetry, setCloudLoadRetry] = useState(0)
   const [cloudSyncRetry, setCloudSyncRetry] = useState(0)
   const [products, setProducts] = useState<Product[]>([])
-  const [gmailClientId, setGmailClientId] = useState('')
-  const [gmailLearningHints, setGmailLearningHints] = useState<GmailLearningHint[]>([])
   const loadedUserIdRef = useRef<string | null>(null)
   const syncedProductsRef = useRef<Product[]>([])
   const currentProductsRef = useRef<Product[]>([])
   const settingsSnapshotRef = useRef('')
-  const currentSettingsRef = useRef<{ currency: string; theme: 'light' | 'dark'; gmailClientId: string; gmailLearningHints: GmailLearningHint[] }>({
-    currency: 'EUR',
-    theme: 'dark',
-    gmailClientId: '',
-    gmailLearningHints: [],
-  })
+  const currentSettingsRef = useRef<{ currency: string; theme: 'light' | 'dark' }>({ currency: 'EUR', theme: 'dark' })
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'Alle' | Status>('Alle')
@@ -618,7 +605,7 @@ function App() {
   useEffect(() => { void refreshExchangeRates() }, [])
 
   currentProductsRef.current = products
-  currentSettingsRef.current = { currency, theme, gmailClientId: gmailClientId.trim(), gmailLearningHints }
+  currentSettingsRef.current = { currency, theme }
 
   useEffect(() => {
     void navigator.storage?.persist?.().catch(() => false)
@@ -682,8 +669,6 @@ function App() {
       syncedProductsRef.current = []
       setProducts([])
       setCloudReady(false)
-      setGmailClientId('')
-      setGmailLearningHints([])
       setCurrency('EUR')
       setTheme('dark')
       setSection('Übersicht')
@@ -722,37 +707,16 @@ function App() {
       if (!active) return
 
       const rows = (productsResult.data || []) as CloudProductRow[]
-      const settings = settingsResult.data || {
-        currency: 'EUR',
-        theme: 'dark',
-        gmail_client_id: '',
-        gmail_learning_hints: [],
-      }
-
+      const settings = settingsResult.data || { currency: 'EUR', theme: 'dark' }
       const loadedProducts = rows.map(cloudRowToProduct)
-      const loadedHints = Array.isArray(settings.gmail_learning_hints)
-        ? settings.gmail_learning_hints.filter((item: unknown) => {
-            if (!item || typeof item !== 'object') return false
-            const hint = item as GmailLearningHint
-            return typeof hint.senderDomain === 'string' &&
-              typeof hint.productId === 'string' &&
-              (hint.direction === 'incoming' || hint.direction === 'outgoing') &&
-              Array.isArray(hint.subjectTokens) &&
-              typeof hint.approvedAt === 'string'
-          }).slice(0, 100)
-        : []
 
       syncedProductsRef.current = loadedProducts
       setProducts(loadedProducts)
       setCurrency(isSupportedCurrency(settings.currency) ? settings.currency : 'EUR')
       setTheme(settings.theme === 'light' ? 'light' : 'dark')
-      setGmailClientId(typeof settings.gmail_client_id === 'string' ? settings.gmail_client_id : '')
-      setGmailLearningHints(loadedHints)
       settingsSnapshotRef.current = JSON.stringify({
         currency: isSupportedCurrency(settings.currency) ? settings.currency : 'EUR',
         theme: settings.theme === 'light' ? 'light' : 'dark',
-        gmailClientId: typeof settings.gmail_client_id === 'string' ? settings.gmail_client_id : '',
-        gmailLearningHints: loadedHints,
       })
       loadedUserIdRef.current = userId
       setCloudReady(true)
@@ -790,12 +754,7 @@ function App() {
         }
       }
 
-      const localSettings = {
-        currency,
-        theme,
-        gmailClientId: gmailClientId.trim(),
-        gmailLearningHints,
-      }
+      const localSettings = { currency, theme }
       const localSettingsAreClean = JSON.stringify(localSettings) === settingsSnapshotRef.current
       if (localSettingsAreClean) {
         const { data, error } = await supabase.from('user_settings')
@@ -806,22 +765,13 @@ function App() {
         const latestSettings = {
           currency: isSupportedCurrency(data.currency) ? data.currency : 'EUR',
           theme: data.theme === 'light' ? 'light' as const : 'dark' as const,
-          gmailClientId: data.gmail_client_id || '',
-          gmailLearningHints: Array.isArray(data.gmail_learning_hints) ? data.gmail_learning_hints as GmailLearningHint[] : [],
         }
         const latestSerialized = JSON.stringify(latestSettings)
-        const stillClean = JSON.stringify({
-          currency,
-          theme,
-          gmailClientId: gmailClientId.trim(),
-          gmailLearningHints,
-        }) === settingsSnapshotRef.current
+        const stillClean = JSON.stringify({ currency, theme }) === settingsSnapshotRef.current
         if (stillClean && latestSerialized !== settingsSnapshotRef.current) {
           settingsSnapshotRef.current = latestSerialized
           setCurrency(latestSettings.currency)
           setTheme(latestSettings.theme)
-          setGmailClientId(latestSettings.gmailClientId)
-          setGmailLearningHints(latestSettings.gmailLearningHints)
         }
       }
     }
@@ -835,7 +785,7 @@ function App() {
       window.removeEventListener('online', onVisible)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [userId, cloudReady, currency, theme, gmailClientId, gmailLearningHints])
+  }, [userId, cloudReady, currency, theme])
 
   useEffect(() => {
     if (!userId || !cloudReady || loadedUserIdRef.current !== userId) return
@@ -896,7 +846,7 @@ function App() {
 
   useEffect(() => {
     if (!userId || !cloudReady || loadedUserIdRef.current !== userId) return
-    const settings = { currency, theme, gmailClientId: gmailClientId.trim(), gmailLearningHints }
+    const settings = { currency, theme }
     const serialized = JSON.stringify(settings)
     if (serialized === settingsSnapshotRef.current) return
     const timer = window.setTimeout(() => {
@@ -907,8 +857,6 @@ function App() {
             user_id: userId,
             currency,
             theme,
-            gmail_client_id: gmailClientId.trim(),
-            gmail_learning_hints: gmailLearningHints,
             updated_at: new Date().toISOString(),
           }, { onConflict: 'user_id' })
           if (error) throw error
@@ -922,7 +870,7 @@ function App() {
       })
     }, 350)
     return () => window.clearTimeout(timer)
-  }, [currency, theme, gmailClientId, gmailLearningHints, userId, cloudReady, cloudLoadRetry, cloudSyncRetry])
+  }, [currency, theme, userId, cloudReady, cloudLoadRetry, cloudSyncRetry])
 
   useEffect(() => {
     if (!userId || !cloudReady || loadedUserIdRef.current !== userId) return
@@ -943,19 +891,14 @@ function App() {
         if (JSON.stringify(currentSettingsRef.current) !== settingsSnapshotRef.current) return
         const { data, error } = await supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle()
         if (!active || error || !data) return
-        const hints = Array.isArray(data.gmail_learning_hints) ? data.gmail_learning_hints as GmailLearningHint[] : []
         const nextSettings = {
           currency: isSupportedCurrency(data.currency) ? data.currency : 'EUR',
           theme: (data.theme === 'light' ? 'light' : 'dark') as 'light' | 'dark',
-          gmailClientId: data.gmail_client_id || '',
-          gmailLearningHints: hints,
         }
         if (JSON.stringify(nextSettings) !== settingsSnapshotRef.current) {
           settingsSnapshotRef.current = JSON.stringify(nextSettings)
           setCurrency(nextSettings.currency)
           setTheme(nextSettings.theme)
-          setGmailClientId(nextSettings.gmailClientId)
-          setGmailLearningHints(nextSettings.gmailLearningHints)
         }
       })
       .subscribe()
@@ -1006,8 +949,6 @@ function App() {
         [PRODUCTS_STORAGE_KEY]: JSON.stringify(backupProducts),
         'reselling-currency': currency,
         'reselling-theme': theme,
-        'reselling-gmail-client-id': gmailClientId,
-        'reselling-gmail-learning-v1': JSON.stringify(gmailLearningHints),
       }
 
       const manifest: ResellingBackupV3 = {
@@ -1068,7 +1009,7 @@ function App() {
     setBackupMessage('')
     const createdPaths: string[] = []
     const previousProducts = syncedProductsRef.current
-    const previousSettings = { currency, theme, gmailClientId: gmailClientId.trim(), gmailLearningHints }
+    const previousSettings = { currency, theme }
     let restoreDatabaseStarted = false
     let restoreCommitted = false
     try {
@@ -1166,13 +1107,6 @@ function App() {
         const restoredTheme = storageSnapshot['reselling-theme']
         if (isSupportedCurrency(restoredCurrency)) restoredSettings.currency = restoredCurrency
         if (restoredTheme === 'light' || restoredTheme === 'dark') restoredSettings.theme = restoredTheme
-        restoredSettings.gmailClientId = storageSnapshot['reselling-gmail-client-id'] || ''
-        try {
-          const restoredHints = JSON.parse(storageSnapshot['reselling-gmail-learning-v1'] || '[]')
-          restoredSettings.gmailLearningHints = Array.isArray(restoredHints) ? restoredHints : []
-        } catch {
-          restoredSettings.gmailLearningHints = []
-        }
       }
 
       restoreDatabaseStarted = true
@@ -1180,8 +1114,6 @@ function App() {
         user_id: userId,
         currency: restoredSettings.currency,
         theme: restoredSettings.theme,
-        gmail_client_id: restoredSettings.gmailClientId,
-        gmail_learning_hints: restoredSettings.gmailLearningHints,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' })
       if (settingsWriteError) throw settingsWriteError
@@ -1204,8 +1136,6 @@ function App() {
 
       setCurrency(restoredSettings.currency)
       setTheme(restoredSettings.theme)
-      setGmailClientId(restoredSettings.gmailClientId)
-      setGmailLearningHints(restoredSettings.gmailLearningHints)
       syncedProductsRef.current = mergedProducts
       settingsSnapshotRef.current = JSON.stringify(restoredSettings)
       setProducts(mergedProducts)
@@ -1239,8 +1169,6 @@ function App() {
             user_id: userId,
             currency: previousSettings.currency,
             theme: previousSettings.theme,
-            gmail_client_id: previousSettings.gmailClientId,
-            gmail_learning_hints: previousSettings.gmailLearningHints,
             updated_at: new Date().toISOString(),
           }, { onConflict: 'user_id' })
           if (settingsRollbackError) throw settingsRollbackError
@@ -1295,7 +1223,7 @@ function App() {
   }
 
   function editProduct(product: Product) { setEditing(product); setShowForm(true) }
-  function saveSale(values: { salePrice: number; shipping: number; fees: number; saleDate: string; outgoingCarrier: string; outgoingTrackingNumber: string; outgoingTrackingUrl: string }) {
+  function saveSale(values: { salePrice: number; shipping: number; fees: number; saleDate: string }) {
     if (!selling) return
     setProducts(current => current.map(item => item.id === selling.id
       ? { ...item, ...values, status: 'Verkauft' as Status }
@@ -1307,33 +1235,13 @@ function App() {
     setProducts(current => current.filter(p => p.id !== id))
   }
   function openNew() { setEditing(null); setShowForm(true) }
-  function applyGmailTracking(payload: { productId: string; direction: ShippingDirection; carrier: string; trackingNumber: string; trackingUrl: string }): boolean {
-    const product = products.find(item => item.id === payload.productId)
-    if (!product) {
-      setDataError('Das ausgewählte Produkt ist nicht mehr vorhanden. Bitte lade die Gmail-Treffer erneut.')
-      return false
-    }
-    const existingUrl = payload.direction === 'incoming' ? product.incomingTrackingUrl : product.outgoingTrackingUrl
-    if (existingUrl && payload.trackingUrl && existingUrl !== payload.trackingUrl) {
-      const directionLabel = payload.direction === 'incoming' ? 'eingehenden' : 'ausgehenden'
-      if (!window.confirm('Für dieses Produkt ist bereits ein ' + directionLabel + ' Tracking-Link gespeichert. Soll dieser wirklich überschrieben werden?')) return false
-    } else if (existingUrl && !payload.trackingUrl && payload.trackingNumber) {
-      if (!window.confirm('Diese E-Mail enthält nur eine Sendungsnummer, aber keinen Tracking-Link. Der bereits gespeicherte Link bleibt erhalten; die Sendungsnummer wird aktualisiert. Fortfahren?')) return false
-    }
-    setProducts(current => current.map(item => item.id !== payload.productId ? item : payload.direction === 'incoming'
-      ? { ...item, incomingCarrier: payload.carrier, incomingTrackingNumber: payload.trackingNumber, incomingTrackingUrl: payload.trackingUrl || item.incomingTrackingUrl || '' }
-      : { ...item, outgoingCarrier: payload.carrier, outgoingTrackingNumber: payload.trackingNumber, outgoingTrackingUrl: payload.trackingUrl || item.outgoingTrackingUrl || '' }))
-    setDataError('')
-    return true
-  }
+
 
   const navItems: { label: Section; icon: typeof LayoutDashboard }[] = [
     { label: 'Übersicht', icon: LayoutDashboard },
     { label: 'Produkte', icon: Package },
     { label: 'Verkäufe', icon: ShoppingBag },
-    { label: 'Versand', icon: Truck },
     { label: 'Auswertungen', icon: ChartNoAxesCombined },
-    { label: 'Integrationen', icon: PlugZap },
   ]
 
   if (authLoading) {
@@ -1422,25 +1330,6 @@ function App() {
           )}
 
           {section === 'Auswertungen' && <section className="panel coming-panel"><div className="coming-icon"><Sparkles size={23}/></div><h2>Auswertungen</h2><p>Hier bauen wir deine Monatsübersichten, Gewinnentwicklung und Plattformvergleiche auf.</p><span className="coming-tag">WIRD ALS NÄCHSTES ERWEITERT</span></section>}
-          {section === 'Versand' && <ShippingCenter accessToken={authSession.access_token} products={products} userId={authSession.user.id}/>}
-          {section === 'Integrationen' && <section className="panel settings-panel integrations-page">
-            <div className="settings-intro"><div><span className="overline">VERBUNDENE DIENSTE</span><h2>Integrationen</h2><p>Verbinde externe Plattformen und verwalte Synchronisierung und Datensicherung an einem Ort.</p></div><span className="settings-account-pill">Dein Workspace</span></div>
-            <section className="settings-group integration-list">
-              <div className="settings-group-heading"><span className="settings-group-icon"><Mail size={17}/></span><div><h3>Plattformen & Dienste</h3><p>Verbindungen für deinen Reselling-Alltag.</p></div></div>
-              <EbayIntegrationPanel accessToken={authSession.access_token}/>
-              <GmailShippingPanel key={userId || 'signed-out'} products={products} onApply={applyGmailTracking} initialClientId={gmailClientId} initialLearningHints={gmailLearningHints} onSettingsChange={({ clientId, learningHints }) => { setGmailClientId(current => current === clientId ? current : clientId); setGmailLearningHints(current => JSON.stringify(current) === JSON.stringify(learningHints) ? current : learningHints) }}/>
-              <ShippingTrackingIntegrationPanel accessToken={authSession.access_token}/>
-            </section>
-            <section className="settings-group integration-list">
-              <div className="settings-group-heading"><span className="settings-group-icon"><HardDrive size={17}/></span><div><h3>Daten & Sicherung</h3><p>Cloud-Synchronisierung und vollständige Backups.</p></div></div>
-              <div className="setting-row"><div><strong>Cloud-Synchronisierung</strong><span>{cloudSyncState === 'saving' ? 'Änderungen werden gerade sicher in deinem Konto gespeichert.' : cloudSyncState === 'error' ? 'Die letzte Synchronisierung ist fehlgeschlagen. Bitte prüfe die Verbindung.' : 'Produkte, Verkäufe und Einstellungen sind auf allen angemeldeten Geräten verfügbar.'}</span></div><span className={`setting-pill sync-pill sync-${cloudSyncState}`}>{cloudSyncState === 'saving' ? 'Speichert …' : cloudSyncState === 'error' ? 'Fehler' : cloudSyncState === 'idle' ? 'Verbunden' : 'Aktuell'}</span></div>
-              <div className="setting-row"><div><strong>Originalbelege</strong><span>PDFs und Bilder liegen in deinem privaten Cloud-Speicher. Nur dein Konto kann darauf zugreifen.</span></div><span className="setting-pill">Privat</span></div>
-              <details className="backup-integration-panel">
-                <summary className="gmail-panel-heading"><div><span className="gmail-panel-icon backup-integration-icon"><HardDrive size={17}/></span><div><strong>Vollständiges Backup</strong><p>Produkte, Einstellungen und Originalbelege sichern oder wiederherstellen.</p></div></div><span className="gmail-readonly">PDF · ZIP · JSON</span><ChevronDown size={16} className="gmail-chevron"/></summary>
-                <div className="backup-section"><div className="backup-heading"><div><strong>Datensicherung</strong><span>Sichere Produkte, Einstellungen und Originalbelege in einer PDF-Datei. Die Wiederherstellungsdaten sind darin eingebettet.</span></div></div><div className="backup-actions"><button className="button-primary" onClick={() => void createBackup()} disabled={backupBusy}><ArrowDownToLine size={15}/>{backupBusy ? 'PDF wird erstellt …' : 'PDF-Backup erstellen'}</button><button className="button-secondary" onClick={() => backupInput.current?.click()} disabled={backupBusy}><FileUp size={15}/> Backup importieren</button><input ref={backupInput} type="file" accept=".pdf,application/pdf,.zip,application/zip,.json,application/json,application/octet-stream" hidden onChange={e => void restoreBackup(e.target.files?.[0])}/></div>{pendingBackupFile && <div className="backup-actions"><button className="button-primary" onClick={() => void shareBackupFile()}><ArrowUpRight size={15}/> PDF in Dateien sichern / teilen</button><button className="button-secondary" onClick={downloadBackupFile}><ArrowDownToLine size={15}/> PDF herunterladen</button></div>}{backupMessage && <p className="backup-message" role="status">{backupMessage}</p>}<small>Beim Wiederherstellen werden Produkte und Belege in dein angemeldetes Konto importiert. Das PDF bleibt eine unabhängige Sicherung.</small></div>
-              </details>
-            </section>
-          </section>}
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>
@@ -1484,81 +1373,52 @@ function productGroupKey(product: Product): string {
 }
 
 function ProductTable({ products, onEdit, onDelete, onSell, onReceipt }: { products: Product[]; onEdit: (p: Product) => void; onDelete: (id: string) => void; onSell: (p: Product) => void; onReceipt: (p: Product) => void }) {
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({})
-  const groups = new Map<string, Product[]>()
-  for (const product of products) {
-    const key = productGroupKey(product)
-    const existing = groups.get(key) || []
-    existing.push(product)
-    groups.set(key, existing)
+  const groupCounts = new Map<string, number>()
+  for (const item of products) {
+    const key = item.groupId || item.id
+    groupCounts.set(key, (groupCounts.get(key) || 0) + 1)
   }
+  const groupPositions = new Map<string, number>()
 
-  function renderUnitRow(product: Product, key: string, label?: string) {
-    return <tr key={product.id} data-group-key={key} className={label ? 'product-unit-row' : undefined}>
-      <td><div className={label ? 'product-name product-unit-name' : 'product-name'}>
-        <div className="product-thumb">{product.imageUrl ? <img src={product.imageUrl} alt={product.name}/> : <Tag size={16}/>}</div>
-        <div><strong>{product.name}</strong><span>{label ? label + ' · ' + (product.category || 'Ohne Kategorie') : (product.category || 'Ohne Kategorie')}</span>
-          {product.receiptPath && <button className="receipt-inline" onClick={() => onReceipt(product)} title="Originalbeleg öffnen"><FileText size={12}/> Beleg öffnen</button>}
-          {product.incomingTrackingUrl
-            ? <a className="tracking-inline incoming" href={product.incomingTrackingUrl} target="_blank" rel="noreferrer"><ArrowDownToLine size={11}/> Eingang · {product.incomingCarrier || 'Sendung'}{product.incomingTrackingNumber ? ' · ' + product.incomingTrackingNumber : ''} <ExternalLink size={10}/></a>
-            : product.incomingTrackingNumber && <span className="tracking-inline incoming"><ArrowDownToLine size={11}/> Eingang · {product.incomingCarrier || 'Sendung'} · {product.incomingTrackingNumber} (ohne Link)</span>}
-          {product.outgoingTrackingUrl
-            ? <a className="tracking-inline outgoing" href={product.outgoingTrackingUrl} target="_blank" rel="noreferrer"><ArrowUpRight size={11}/> Ausgang · {product.outgoingCarrier || 'Sendung'}{product.outgoingTrackingNumber ? ' · ' + product.outgoingTrackingNumber : ''} <ExternalLink size={10}/></a>
-            : product.outgoingTrackingNumber && <span className="tracking-inline outgoing"><ArrowUpRight size={11}/> Ausgang · {product.outgoingCarrier || 'Sendung'} · {product.outgoingTrackingNumber} (ohne Link)</span>}
-        </div>
-      </div></td>
-      <td>1</td>
-      <td>{product.platform || '–'}</td>
-      <td>{money(product.purchasePrice)}</td>
-      <td>{product.status === 'Verkauft' ? money(product.salePrice) : '–'}</td>
-      <td className={product.status === 'Verkauft' ? (profit(product) >= 0 ? 'positive' : 'negative') : 'table-muted'}>{product.status === 'Verkauft' ? money(profit(product)) : '–'}</td>
-      <td><span className={product.status === 'Verkauft' ? 'status-badge sold' : 'status-badge stock'}>{product.status}</span></td>
-      <td><div className="row-actions">
-        <button className="sale-action" aria-label={product.status === 'Verkauft' ? 'Verkauf bearbeiten' : 'Verkauf eintragen'} title={product.status === 'Verkauft' ? 'Verkauf bearbeiten' : 'Verkauf eintragen'} onClick={() => onSell(product)}><DollarSign size={14}/><span>{product.status === 'Verkauft' ? 'Anpassen' : 'Verkauf'}</span></button>
-        <button aria-label="Bearbeiten" title="Exemplar bearbeiten" onClick={() => onEdit(product)}><Pencil size={15}/></button>
-        <button aria-label="Löschen" title="Exemplar löschen" onClick={() => onDelete(product.id)}><Trash2 size={15}/></button>
-      </div></td>
-    </tr>
-  }
-
-  return <div className="table-scroll"><table className="product-table"><thead><tr><th>PRODUKT</th><th>EXEMPLARE</th><th>PLATTFORM</th><th>EINKAUF GESAMT</th><th>VERKAUF</th><th>GEWINN</th><th>STATUS</th><th/></tr></thead><tbody>
-    {[...groups.entries()].map(([key, items]) => {
-      if (items.length === 1) return renderUnitRow(items[0], key)
-      const first = items[0]
-      const expanded = Boolean(expandedGroups[key])
-      const inStock = items.filter(item => item.status === 'Auf Lager')
-      const soldItems = items.filter(item => item.status === 'Verkauft')
-      const purchaseTotal = items.reduce((sum, item) => sum + item.purchasePrice, 0)
-      const saleTotal = soldItems.reduce((sum, item) => sum + item.salePrice, 0)
-      const profitTotal = soldItems.reduce((sum, item) => sum + profit(item), 0)
-      const platforms = [...new Set(items.map(item => item.platform).filter(Boolean))]
-      const statusLabel = inStock.length && soldItems.length
-        ? inStock.length + ' auf Lager · ' + soldItems.length + ' verkauft'
-        : inStock.length ? 'Auf Lager' : 'Verkauft'
-      const statusClass = inStock.length && soldItems.length ? 'mixed' : inStock.length ? 'stock' : 'sold'
-      return <Fragment key={key}>
-        <tr className="product-group-row">
-          <td><div className="product-name">
-            <button className="group-expand" aria-label={expanded ? 'Exemplare zuklappen' : 'Exemplare ausklappen'} aria-expanded={expanded} onClick={() => setExpandedGroups(current => ({ ...current, [key]: !current[key] }))}><ChevronDown size={15}/></button>
-            <div className="product-thumb">{first.imageUrl ? <img src={first.imageUrl} alt={first.name}/> : <Tag size={16}/>}</div>
-            <div><strong>{first.name}</strong><span>{first.category || 'Ohne Kategorie'} · {items.length} einzelne Exemplare</span>
-              {first.receiptPath && <button className="receipt-inline" onClick={() => onReceipt(first)} title="Originalbeleg öffnen"><FileText size={12}/> Beleg öffnen</button>}
+  return <div className="inventory-card-list">
+    {products.map(product => {
+      const groupKey = product.groupId || product.id
+      const groupTotal = groupCounts.get(groupKey) || 1
+      const groupPosition = (groupPositions.get(groupKey) || 0) + 1
+      groupPositions.set(groupKey, groupPosition)
+      const isSold = product.status === 'Verkauft'
+      return <article className="inventory-product-card" key={product.id}>
+        <div className="inventory-product-main">
+          <div className="inventory-product-thumb">
+            {product.imageUrl ? <img src={product.imageUrl} alt={product.name}/> : <Tag size={25}/>}
+          </div>
+          <div className="inventory-product-copy">
+            <div className="inventory-product-heading">
+              <h3>{product.name}</h3>
+              <span className={isSold ? 'status-badge sold' : 'status-badge stock'}>{product.status}</span>
             </div>
-          </div></td>
-          <td><strong>{items.length}</strong></td>
-          <td>{platforms.length > 1 ? 'Mehrere' : platforms[0] || '–'}</td>
-          <td><strong>{money(purchaseTotal)}</strong><small className="group-average-price">Ø {money(purchaseTotal / items.length)} / Stück</small></td>
-          <td>{saleTotal ? money(saleTotal) : '–'}</td>
-          <td className={profitTotal >= 0 ? (soldItems.length ? 'positive' : 'table-muted') : 'negative'}>{soldItems.length ? money(profitTotal) : '–'}</td>
-          <td><span className={'status-badge ' + statusClass}>{statusLabel}</span></td>
-          <td><button className="group-count-button" onClick={() => setExpandedGroups(current => ({ ...current, [key]: !current[key] }))}>{expanded ? 'Zuklappen' : 'Details'} <ChevronDown size={13}/></button></td>
-        </tr>
-        {expanded && items.map((item, index) => renderUnitRow(item, key, 'Exemplar ' + (index + 1)))}
-      </Fragment>
+            <p>{product.category || 'Ohne Kategorie'}{product.platform ? ' · ' + product.platform : ''}</p>
+            {groupTotal > 1 && <span className="inventory-unit-label">Exemplar {groupPosition} von {groupTotal}</span>}
+            {product.purchaseDate && <span className="inventory-date-label">Einkauf: {new Date(product.purchaseDate + 'T12:00:00').toLocaleDateString('de-DE')}</span>}
+            {product.receiptPath && <button className="inventory-receipt-link" type="button" onClick={() => onReceipt(product)}><FileText size={14}/> Originalbeleg öffnen</button>}
+          </div>
+        </div>
+        <div className="inventory-product-stats">
+          <div><span>Einkauf</span><strong>{money(product.purchasePrice)}</strong></div>
+          <div><span>Verkauf</span><strong>{isSold ? money(product.salePrice) : '–'}</strong></div>
+          <div><span>Gewinn</span><strong className={isSold ? (profit(product) >= 0 ? 'positive' : 'negative') : 'table-muted'}>{isSold ? money(profit(product)) : '–'}</strong></div>
+        </div>
+        <div className="inventory-product-actions">
+          <button type="button" className="inventory-action-primary" onClick={() => onSell(product)}>
+            <DollarSign size={16}/>{isSold ? 'Verkauf bearbeiten' : 'Verkauf eintragen'}
+          </button>
+          <button type="button" className="inventory-action-secondary" onClick={() => onEdit(product)}><Pencil size={16}/> Bearbeiten</button>
+          <button type="button" className="inventory-action-delete" onClick={() => onDelete(product.id)} aria-label={product.name + ' löschen'} title="Produkt löschen"><Trash2 size={16}/></button>
+        </div>
+      </article>
     })}
-  </tbody></table></div>
+  </div>
 }
-
 
 function ReceiptModal({ product, onClose }: { product: Product; onClose: () => void }) {
   const [url, setUrl] = useState('')
@@ -1579,15 +1439,12 @@ function ReceiptModal({ product, onClose }: { product: Product; onClose: () => v
 function SaleModal({ product, onClose, onSave }: {
   product: Product
   onClose: () => void
-  onSave: (values: { salePrice: number; shipping: number; fees: number; saleDate: string; outgoingCarrier: string; outgoingTrackingNumber: string; outgoingTrackingUrl: string }) => void
+  onSave: (values: { salePrice: number; shipping: number; fees: number; saleDate: string }) => void
 }) {
   const [salePrice, setSalePrice] = useState(product.salePrice > 0 ? String(product.salePrice) : '')
   const [shipping, setShipping] = useState(String(product.shipping || 0))
   const [fees, setFees] = useState(String(product.fees || 0))
   const [saleDate, setSaleDate] = useState(product.saleDate || new Date().toISOString().slice(0, 10))
-  const [outgoingCarrier, setOutgoingCarrier] = useState(product.outgoingCarrier || '')
-  const [outgoingTrackingNumber, setOutgoingTrackingNumber] = useState(product.outgoingTrackingNumber || '')
-  const [outgoingTrackingUrl, setOutgoingTrackingUrl] = useState(product.outgoingTrackingUrl || '')
   const [error, setError] = useState('')
   const estimated = Number(salePrice || 0) - product.purchasePrice - Number(shipping || 0) - Number(fees || 0)
 
@@ -1597,7 +1454,7 @@ function SaleModal({ product, onClose, onSave }: {
       setError('Bitte gib einen gültigen Verkaufspreis ein.')
       return
     }
-    onSave({ salePrice: Number(salePrice), shipping: Number(shipping || 0), fees: Number(fees || 0), saleDate, outgoingCarrier: outgoingCarrier.trim(), outgoingTrackingNumber: outgoingTrackingNumber.trim(), outgoingTrackingUrl: outgoingTrackingUrl.trim() })
+    onSave({ salePrice: Number(salePrice), shipping: Number(shipping || 0), fees: Number(fees || 0), saleDate })
   }
 
   return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><form className="modal-card sale-modal" onSubmit={submit}>
@@ -1608,10 +1465,6 @@ function SaleModal({ product, onClose, onSave }: {
       <label className="field"><span>Versandkosten (€)</span><input type="number" min="0" step="0.01" value={shipping} onChange={event => setShipping(event.target.value)}/></label>
       <label className="field"><span>Plattformgebühren (€)</span><input type="number" min="0" step="0.01" value={fees} onChange={event => setFees(event.target.value)}/></label>
       <label className="field full"><span>Verkaufsdatum</span><input type="date" value={saleDate} onChange={event => setSaleDate(event.target.value)}/></label>
-      <div className="form-section full"><span>VERSAND AN DEN KÄUFER</span></div>
-      <label className="field"><span>Versanddienst</span><input value={outgoingCarrier} onChange={event => setOutgoingCarrier(event.target.value)} placeholder="z. B. DHL"/></label>
-      <label className="field"><span>Sendungsnummer</span><input value={outgoingTrackingNumber} onChange={event => setOutgoingTrackingNumber(event.target.value)} placeholder="Sendungsnummer"/></label>
-      <label className="field full"><span>Tracking-Link</span><input type="url" pattern="https://.*" title="Bitte einen HTTPS-Link verwenden." value={outgoingTrackingUrl} onChange={event => setOutgoingTrackingUrl(event.target.value)} placeholder="https://…"/></label>
       <div className="profit-preview full"><div><span>Voraussichtlicher Gewinn</span><small>Verkaufspreis − Einkaufspreis − Versand − Gebühren</small></div><strong className={estimated >= 0 ? 'positive' : 'negative'}>{money(estimated)}</strong></div>
       {error && <p className="inline-error full">{error}</p>}
     </div>
@@ -1637,12 +1490,6 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
   const [imageLicense, setImageLicense] = useState(product?.imageLicense || '')
   const [receiptPath, setReceiptPath] = useState(product?.receiptPath || '')
   const [receiptUrl, setReceiptUrl] = useState('')
-  const [incomingCarrier, setIncomingCarrier] = useState(product?.incomingCarrier || '')
-  const [incomingTrackingNumber, setIncomingTrackingNumber] = useState(product?.incomingTrackingNumber || '')
-  const [incomingTrackingUrl, setIncomingTrackingUrl] = useState(product?.incomingTrackingUrl || '')
-  const [outgoingCarrier, setOutgoingCarrier] = useState(product?.outgoingCarrier || '')
-  const [outgoingTrackingNumber, setOutgoingTrackingNumber] = useState(product?.outgoingTrackingNumber || '')
-  const [outgoingTrackingUrl, setOutgoingTrackingUrl] = useState(product?.outgoingTrackingUrl || '')
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null)
   const [invoiceLines, setInvoiceLines] = useState<InvoiceDraftLine[]>([])
   const [showForm, setShowForm] = useState(Boolean(product))
@@ -1658,6 +1505,7 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
   const [saving, setSaving] = useState(false)
   const cameraInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const receiptInput = useRef<HTMLInputElement>(null)
   const selectedLines = invoiceLines.filter(line => line.selected)
   const selectedLineTotal = selectedLines.reduce((sum, line) => sum + Number(line.amount || 0), 0)
   const selectedLineTotalEur = convertAmountToEur(selectedLineTotal, purchaseCurrency, exchangeRates)
@@ -1822,12 +1670,6 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
       saleDate: product?.saleDate || '',
       status: product?.status || 'Auf Lager' as Status,
       receiptPath,
-      incomingCarrier: incomingCarrier.trim(),
-      incomingTrackingNumber: incomingTrackingNumber.trim(),
-      incomingTrackingUrl: incomingTrackingUrl.trim(),
-      outgoingCarrier: outgoingCarrier.trim(),
-      outgoingTrackingNumber: outgoingTrackingNumber.trim(),
-      outgoingTrackingUrl: outgoingTrackingUrl.trim(),
     }
 
     let products: Product[]
@@ -1945,8 +1787,6 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
       <label className="field"><span>Kategorie *</span><select required value={category} onChange={e => setCategory(e.target.value as ProductCategory | '')}><option value="">Kategorie auswählen</option>{PRODUCT_CATEGORIES.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
       <label className="field"><span>Einkaufsdatum</span><input type="date" value={purchaseDate} onChange={e=>setPurchaseDate(e.target.value)}/></label>
       <label className="field"><span>Plattform</span><select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">Bitte wählen</option><option>eBay</option><option>Kleinanzeigen</option><option>Vinted</option><option>Cardmarket</option><option>Facebook Marketplace</option><option>Sonstige</option></select></label>
-      <div className="form-section full"><span>VERSAND & SENDUNGSVERFOLGUNG</span></div>
-      <div className="shipping-form-block full"><section><strong>Eingehender Versand · Einkauf</strong><label className="field"><span>Versanddienst</span><input value={incomingCarrier} onChange={e=>setIncomingCarrier(e.target.value)} placeholder="z. B. DHL"/></label><label className="field"><span>Sendungsnummer</span><input value={incomingTrackingNumber} onChange={e=>setIncomingTrackingNumber(e.target.value)} placeholder="Sendungsnummer"/></label><label className="field"><span>Tracking-Link</span><input type="url" pattern="https://.*" title="Bitte einen HTTPS-Link verwenden." value={incomingTrackingUrl} onChange={e=>setIncomingTrackingUrl(e.target.value)} placeholder="https://…"/></label></section><section><strong>Ausgehender Versand · Verkauf</strong><label className="field"><span>Versanddienst</span><input value={outgoingCarrier} onChange={e=>setOutgoingCarrier(e.target.value)} placeholder="z. B. DHL"/></label><label className="field"><span>Sendungsnummer</span><input value={outgoingTrackingNumber} onChange={e=>setOutgoingTrackingNumber(e.target.value)} placeholder="Sendungsnummer"/></label><label className="field"><span>Tracking-Link</span><input type="url" pattern="https://.*" title="Bitte einen HTTPS-Link verwenden." value={outgoingTrackingUrl} onChange={e=>setOutgoingTrackingUrl(e.target.value)} placeholder="https://…"/></label></section></div>
       <div className="form-note full"><Package size={15}/> Das Produkt wird zunächst als Bestand gespeichert. Den Verkauf kannst du später direkt im Inventar eintragen.</div>
       {ocrText && <details className="ocr-details full"><summary>Erkannten Rechnungstext anzeigen</summary><pre>{ocrText.slice(0, 8000)}</pre></details>}
     </div><div className="modal-actions"><button type="button" className="button-ghost" onClick={onClose} disabled={saving}>Abbrechen</button><button type="submit" className="button-primary" disabled={saving || scanBusy || (invoiceLines.length > 0 && selectedLines.length === 0)}>{saving ? <LoaderCircle size={15} className="spin"/> : null}{saving ? 'Speichert …' : product ? 'Änderungen speichern' : invoiceLines.length > 0 ? selectedLines.length + ' Positionen hinzufügen' : 'Produkt speichern'}</button></div></form>}

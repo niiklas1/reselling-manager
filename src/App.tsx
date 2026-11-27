@@ -36,12 +36,6 @@ type Product = {
   imageAttribution: string
   imageLicense: string
   receiptPath: string
-  incomingCarrier?: string
-  incomingTrackingNumber?: string
-  incomingTrackingUrl?: string
-  outgoingCarrier?: string
-  outgoingTrackingNumber?: string
-  outgoingTrackingUrl?: string
 }
 type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Auswertungen' | 'Einstellungen'
 
@@ -155,12 +149,6 @@ type CloudProductRow = {
   image_attribution: string | null
   image_license: string | null
   receipt_path: string | null
-  incoming_carrier: string
-  incoming_tracking_number: string
-  incoming_tracking_url: string
-  outgoing_carrier: string
-  outgoing_tracking_number: string
-  outgoing_tracking_url: string
   created_at?: string
   updated_at?: string
   deleted_at: string | null
@@ -186,12 +174,6 @@ function productToCloudRow(product: Product, userId: string): CloudProductRow {
     image_attribution: product.imageAttribution || null,
     image_license: product.imageLicense || null,
     receipt_path: product.receiptPath || null,
-    incoming_carrier: product.incomingCarrier || '',
-    incoming_tracking_number: product.incomingTrackingNumber || '',
-    incoming_tracking_url: product.incomingTrackingUrl || '',
-    outgoing_carrier: product.outgoingCarrier || '',
-    outgoing_tracking_number: product.outgoingTrackingNumber || '',
-    outgoing_tracking_url: product.outgoingTrackingUrl || '',
     updated_at: new Date().toISOString(),
     deleted_at: null,
   }
@@ -216,12 +198,6 @@ function cloudRowToProduct(row: CloudProductRow): Product {
     imageAttribution: row.image_attribution || '',
     imageLicense: row.image_license || '',
     receiptPath: row.receipt_path || '',
-    incomingCarrier: row.incoming_carrier || '',
-    incomingTrackingNumber: row.incoming_tracking_number || '',
-    incomingTrackingUrl: row.incoming_tracking_url || '',
-    outgoingCarrier: row.outgoing_carrier || '',
-    outgoingTrackingNumber: row.outgoing_tracking_number || '',
-    outgoingTrackingUrl: row.outgoing_tracking_url || '',
   }
 }
 
@@ -1764,7 +1740,7 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
       <input ref={receiptInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => { handleReceiptAttachment(e.target.files?.[0]); e.currentTarget.value = '' }}/>
       {selection && <div className="invoice-choice-grid">
         <button type="button" className="invoice-choice featured" onClick={() => cameraInput.current?.click()}><span className="invoice-choice-icon"><Camera size={22}/></span><strong>Rechnung scannen</strong><small>Kamera öffnen und Beleg fotografieren</small><span className="choice-cta">Kamera starten <ExternalLink size={13}/></span></button>
-        <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><small>PDF, Bild oder E-Mail-Datei (.eml) auswählen</small><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
+        <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
         <button type="button" className="invoice-manual" onClick={() => setShowForm(true)}>Manuell erfassen</button>
       </div>}
       {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceFile.name}</span></> : receiptPath ? <><FileText size={16}/><span>Beleg bereits gespeichert</span>{receiptUrl && <a href={receiptUrl} target="_blank" rel="noreferrer">Ansehen</a>}</> : <><FileText size={16}/><span>Kein Beleg angehängt</span></>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Scan-Datei</button><button type="button" onClick={() => receiptInput.current?.click()}><FileText size={14}/> Beleg anhängen</button></div></div>}

@@ -1508,7 +1508,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   folders: {id:string;name:string}[]
   defaultFolder: string
   onClose: () => void
-  onSave: (products: Product[], invoiceFile?: File | null) => Promise<boolean>
+  onSave: (products: Product[], invoiceFile?: File | null, productPhotoFile?: File | null) => Promise<boolean>
   exchangeRates: ExchangeRateSnapshot
 }) {
   const [name, setName] = useState(product?.name || '')

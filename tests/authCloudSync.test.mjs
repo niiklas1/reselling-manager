@@ -58,11 +58,12 @@ test('product changes are synchronized and refreshed through Supabase Realtime',
   assert.match(app, /from\('products'\)\.update\(\{ deleted_at:/)
 })
 
-test('Cloudflare Previews declare the AI binding that production uses', () => {
+test('the Worker no longer provisions AI bindings or scheduled integration jobs', () => {
   const config = JSON.parse(read('wrangler.jsonc'))
 
-  assert.equal(config.ai?.binding, 'AI')
-  assert.equal(config.previews?.ai?.binding, 'AI')
+  assert.equal(config.ai, undefined)
+  assert.equal(config.previews, undefined)
+  assert.equal(config.triggers, undefined)
 })
 
 test('Google OAuth setup documents the stable Preview origin and allow-list entry', () => {
@@ -73,14 +74,33 @@ test('Google OAuth setup documents the stable Preview origin and allow-list entr
 })
 
 
-test('settings are grouped, Gmail is collapsible and sign-out is the last account action', () => {
+test('settings retain backup and account controls without obsolete integration panels', () => {
   const app = read('src/App.tsx')
-  const settingsStart = app.indexOf("settings-group")
-  const signOut = app.indexOf("settings-signout-row")
-  const footer = app.indexOf("page-footer")
-  assert.ok(settingsStart >= 0 && signOut > settingsStart && footer > signOut)
-  assert.match(app, /<details className="gmail-panel">/)
-  assert.match(app, /Version \{APP_VERSION\}/)
+  const settingsStart = app.indexOf("section === 'Einstellungen'")
+  const backup = app.indexOf('Vollständiges Backup', settingsStart)
+  const signOut = app.indexOf('settings-signout-row', settingsStart)
+  const footer = app.indexOf('page-footer', signOut)
+  assert.ok(settingsStart >= 0 && backup > settingsStart && signOut > backup && footer > signOut)
+  assert.doesNotMatch(app, /GmailShippingPanel|EbayIntegrationPanel|ShippingCenter|gmailClientId|gmailLearningHints/)
+  assert.match(app, /Version \\{APP_VERSION\\}/)
+})
+
+test('inventory uses visible product cards and simplified product entry', () => {
+  const app = read('src/App.tsx')
+  const css = read('src/index.css')
+  assert.match(app, /className="inventory-card-list"/)
+  assert.match(app, /className="inventory-product-actions"/)
+  assert.match(app, /className="product-extra-details full"/)
+  assert.match(css, /\\.inventory-product-card/)
+  assert.match(css, /@media\\(max-width:560px\\)/)
+})
+
+test('manual product creation can attach a receipt without starting the scanner', () => {
+  const app = read('src/App.tsx')
+  assert.match(app, /function handleReceiptAttachment\\(file\\?: File\\)/)
+  assert.match(app, /onClick=\\{\\(\\) => receiptInput\\.current\\?\\.click\\(\\)\\}/)
+  assert.match(app, /Beleg anhängen/)
+  assert.match(app, /uploadCloudReceipt\\(userId, invoiceFile\\)/)
 })
 
 test('sync status is truthful, accessible and respects reduced-motion preferences', () => {

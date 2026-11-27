@@ -1572,6 +1572,15 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
     }
   }
 
+  function handleReceiptAttachment(file?: File) {
+    if (!file) return
+    setInvoiceFile(file)
+    setScanError('')
+    setInvoiceLines([])
+    setOcrText('')
+    setShowForm(true)
+  }
+
   async function handleInvoiceFile(file?: File) {
     if (!file) return
     setInvoiceFile(file)
@@ -1738,13 +1747,14 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
     <div className="modal-header"><div><span className="overline">{product ? 'INVENTAR' : 'NEUES INVENTAR'}</span><h2>{product ? 'Produkt bearbeiten' : 'Produkt hinzufügen'}</h2><p>{product ? 'Passe Produktdaten, Stückzahl und Beleg an.' : 'Starte mit einem Kassenbon, einer Rechnung oder der manuellen Erfassung.'}</p></div><button className="modal-close" onClick={onClose} disabled={saving}><X size={19}/></button></div>
     <div className="invoice-entry">
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
-      <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.eml,message/rfc822" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
+      <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
+      <input ref={receiptInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => { handleReceiptAttachment(e.target.files?.[0]); e.currentTarget.value = '' }}/>
       {selection && <div className="invoice-choice-grid">
         <button type="button" className="invoice-choice featured" onClick={() => cameraInput.current?.click()}><span className="invoice-choice-icon"><Camera size={22}/></span><strong>Rechnung scannen</strong><small>Kamera öffnen und Beleg fotografieren</small><span className="choice-cta">Kamera starten <ExternalLink size={13}/></span></button>
         <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><small>PDF, Bild oder E-Mail-Datei (.eml) auswählen</small><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
-        <button type="button" className="invoice-manual" onClick={() => setShowForm(true)}>Ohne Beleg manuell starten</button>
+        <button type="button" className="invoice-manual" onClick={() => setShowForm(true)}>Manuell erfassen</button>
       </div>}
-      {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceFile.name}</span></> : receiptPath ? <><FileText size={16}/><span>Beleg bereits gespeichert</span>{receiptUrl && <a href={receiptUrl} target="_blank" rel="noreferrer">Ansehen</a>}</> : <><FileText size={16}/><span>Kein Beleg angehängt</span></>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Datei</button></div></div>}
+      {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceFile.name}</span></> : receiptPath ? <><FileText size={16}/><span>Beleg bereits gespeichert</span>{receiptUrl && <a href={receiptUrl} target="_blank" rel="noreferrer">Ansehen</a>}</> : <><FileText size={16}/><span>Kein Beleg angehängt</span></>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Scan-Datei</button><button type="button" onClick={() => receiptInput.current?.click()}><FileText size={14}/> Beleg anhängen</button></div></div>}
       {scanBusy && <div className="scan-progress"><div className="scan-progress-top"><span><RefreshCw size={14} className="spin"/> {scanStage}</span><strong>{scanProgress}%</strong></div><div className="progress-track"><i style={{width: scanProgress + '%'}}/></div><small>Die lokale KI analysiert Belegtext und Tabellenpositionen. Das Modell wird einmalig geladen (mehrere hundert MB) und danach im Browser zwischengespeichert. Deine Rechnung wird nicht an einen KI-Dienst hochgeladen.</small></div>}
       {scanError && <div className="inline-error">{scanError}</div>}
     </div>
@@ -1809,223 +1819,6 @@ type GoogleIdentity = {
       }) => GoogleTokenClient
     }
   }
-}
-
-function GmailShippingPanel({ products, onApply, initialClientId, initialLearningHints, onSettingsChange }: {
-  products: Product[]
-  onApply: (payload: { productId: string; direction: ShippingDirection; carrier: string; trackingNumber: string; trackingUrl: string }) => boolean
-  initialClientId: string
-  initialLearningHints: GmailLearningHint[]
-  onSettingsChange: (values: { clientId: string; learningHints: GmailLearningHint[] }) => void
-}) {
-  const [clientId, setClientId] = useState(initialClientId)
-  const [accessToken, setAccessToken] = useState('')
-  const [aiMatching, setAiMatching] = useState(false)
-  const [candidates, setCandidates] = useState<GmailTrackingCandidate[]>([])
-  const [learningHints, setLearningHints] = useState<GmailLearningHint[]>(initialLearningHints)
-  const [days, setDays] = useState('180')
-  const [ready, setReady] = useState(false)
-  const [scanning, setScanning] = useState(false)
-  const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
-  const tokenClient = useRef<GoogleTokenClient | null>(null)
-
-  useEffect(() => {
-    setClientId(initialClientId)
-    setLearningHints(initialLearningHints)
-  }, [initialClientId, initialLearningHints])
-
-  useEffect(() => {
-    onSettingsChange({ clientId: clientId.trim(), learningHints })
-  }, [clientId, learningHints, onSettingsChange])
-
-  useEffect(() => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-google-identity]')
-    if ((window as Window & { google?: GoogleIdentity }).google?.accounts?.oauth2) {
-      setReady(true)
-      return
-    }
-    const script = existing || document.createElement('script')
-    script.src = 'https://accounts.google.com/gsi/client'
-    script.async = true
-    script.defer = true
-    script.dataset.googleIdentity = 'true'
-    const onLoad = () => setReady(true)
-    script.addEventListener('load', onLoad)
-    if (!existing) document.head.appendChild(script)
-    return () => script.removeEventListener('load', onLoad)
-  }, [])
-
-  async function syncWithToken(value: string) {
-    setScanning(true)
-    setError('')
-    setMessage('')
-    try {
-      const found = await scanGmailForTracking(value, products, Number(days), 250)
-      let reviewed = found
-      let aiSummary = ''
-      if (aiMatching && found.length > 0) {
-        setMessage('Versandmails erkannt. Die KI vergleicht jetzt Betreff, Textausschnitte und deine Produktliste …')
-        try {
-          const matches = []
-          const usedModels = new Set<string>()
-          const aiProducts = [...products]
-            .map(product => ({
-              product,
-              relevance: Math.max(0, ...found.map(candidate => scoreProductMatch(product.name, candidate.matchText))),
-              recency: product.purchaseDate || product.saleDate || '',
-            }))
-            .sort((a, b) => b.relevance - a.relevance || b.recency.localeCompare(a.recency))
-            .slice(0, 150)
-            .map(item => item.product)
-          // Larger safe batches avoid re-embedding the same catalogue for too
-          // many small calls while staying within the Worker's request limit.
-          for (let index = 0; index < found.length; index += 40) {
-            const result = await rankGmailCandidatesWithAI(value, found.slice(index, index + 40), aiProducts)
-            matches.push(...result.matches)
-            result.modelsUsed.forEach(model => usedModels.add(model))
-          }
-          const byCandidate = new Map(matches.map(match => [match.candidateId, match]))
-          reviewed = found.map(candidate => {
-            const match = byCandidate.get(candidate.id)
-            return match
-              ? {
-                  ...candidate,
-                  suggestedProductId: match.productId,
-                  matchConfidence: match.score,
-                  matchReason: match.reason,
-                  matchSource: 'KI-Ensemble',
-                }
-              : candidate
-          })
-          aiSummary = usedModels.size
-            ? ' KI-Prüfung: ' + [...usedModels].join(' + ') + '.'
-            : ' KI-Abgleich ohne verfügbare Modell-Antwort.'
-          if (products.length > aiProducts.length) {
-            aiSummary += ' Berücksichtigt wurden die 150 zuletzt bearbeiteten Produkte.'
-          }
-        } catch (aiError) {
-          const detail = aiError instanceof Error ? aiError.message : 'Unbekannter KI-Fehler.'
-          setError('KI-Abgleich nicht verfügbar: ' + detail + ' Die regelbasierte Erkennung wird trotzdem angezeigt.')
-          aiSummary = ' Die KI war nicht erreichbar; angezeigt werden die lokalen Produktvorschläge.'
-        }
-      }
-      reviewed = reviewed.map(candidate =>
-        applyLearnedGmailMatch(candidate, products, learningHints)
-      )
-      setCandidates(reviewed)
-      setMessage(reviewed.length
-        ? reviewed.length + ' eindeutige Versand-/Trackingtreffer gefunden.' + aiSummary + ' Prüfe jede Zuordnung vor dem Übernehmen.'
-        : 'Keine eindeutigen Versandmails mit verwertbaren Trackingdaten im gewählten Zeitraum gefunden.')
-    } catch (scanError) {
-      const detail = scanError instanceof Error ? scanError.message : 'Gmail-Suche fehlgeschlagen.'
-      setError(detail)
-      if (/abgelaufen|abgelehnt|HTTP 401|HTTP 403|invalid_token|unauthorized/i.test(detail)) setAccessToken('')
-    } finally {
-      setScanning(false)
-    }
-  }
-
-  useEffect(() => {
-    const google = (window as Window & { google?: GoogleIdentity }).google
-    if (!clientId.trim() || !google?.accounts?.oauth2) {
-      tokenClient.current = null
-      return
-    }
-    tokenClient.current = google.accounts.oauth2.initTokenClient({
-      client_id: clientId.trim(),
-      scope: 'https://www.googleapis.com/auth/gmail.readonly',
-      callback: response => {
-        if (response.error || !response.access_token) {
-          setAccessToken('')
-          const reason = response.error || 'Kein Zugriffstoken erhalten.'
-          setError(/origin_mismatch|not a valid origin|origin mismatch/i.test(reason)
-            ? 'Google blockiert diese App-Adresse. Füge in deinem Gmail-OAuth-Client unter „Autorisierte JavaScript-Quellen“ genau diese Adresse hinzu: ' + window.location.origin
-            : 'Google-Anmeldung fehlgeschlagen: ' + reason)
-          return
-        }
-        // The short-lived OAuth access token is never persisted in browser storage.
-        // Only when the user enables AI matching is it sent transiently to our Worker
-        // so the Worker can verify Gmail access before processing minimized text.
-        setAccessToken(response.access_token)
-        void syncWithToken(response.access_token)
-      },
-      error_callback: authError => {
-        setAccessToken('')
-        const reason = authError.message || authError.type || 'Google-Anmeldung wurde abgebrochen.'
-        setError(/origin_mismatch|not a valid origin|origin mismatch/i.test(reason)
-          ? 'Google blockiert diese App-Adresse. Füge in deinem Gmail-OAuth-Client unter „Autorisierte JavaScript-Quellen“ genau diese Adresse hinzu: ' + window.location.origin
-          : reason)
-      }
-    })
-  }, [clientId, ready, products, days, aiMatching, learningHints])
-
-  function connectAndScan() {
-    setError('')
-    if (!clientId.trim() || !clientId.trim().endsWith('.apps.googleusercontent.com')) {
-      setError('Trage zuerst deine Google OAuth Client-ID ein.')
-      return
-    }
-    if (!ready || !tokenClient.current) {
-      setError('Google Identity Services werden noch geladen. Bitte versuche es gleich erneut.')
-      return
-    }
-    // Google Identity Services access tokens are short-lived. Always request
-    // a fresh token from this explicit user action instead of reusing a stale one.
-    tokenClient.current.requestAccessToken({ prompt: '' })
-  }
-
-  function applyCandidate(candidate: GmailTrackingCandidate) {
-    if (!candidate.suggestedProductId) {
-      setError('Bitte wähle zuerst das passende Produkt aus.')
-      return
-    }
-    const applied = onApply({
-      productId: candidate.suggestedProductId,
-      direction: candidate.direction,
-      carrier: candidate.carrier,
-      trackingNumber: candidate.trackingNumber,
-      trackingUrl: candidate.trackingUrl,
-    })
-    if (!applied) return
-    const learned = createGmailLearningHint(candidate, candidate.suggestedProductId, products)
-    setLearningHints(current => mergeGmailLearningHint(current, learned))
-    setCandidates(current => current.filter(item => item.id !== candidate.id))
-    setMessage(learned
-      ? 'Versanddaten übernommen. Die bestätigte Absender-/Betreffkombination wurde in deinem Konto für ähnliche künftige Mails gespeichert.'
-      : 'Versanddaten wurden dem Produkt zugeordnet. Für eine sichere Lernregel enthielt der Betreff zu wenige eindeutige Produktmerkmale.')
-  }
-
-  return <details className="gmail-panel">
-    <summary className="gmail-panel-heading"><div><span className="gmail-panel-icon"><Mail size={17}/></span><div><strong>Gmail-Versandimport</strong><p>Versandbestätigungen erkennen und Trackingdaten passenden Produkten zuordnen.</p></div></div><span className={accessToken ? 'integration-status is-connected' : 'integration-status is-disconnected'}><i/>{accessToken ? 'Verbunden' : 'Nicht verbunden'}</span><ChevronDown size={16} className="gmail-chevron"/></summary>
-    <div className="gmail-panel-content">
-    <div className="gmail-setup">
-      <label className="field"><span>Google OAuth Client-ID</span><input value={clientId} onChange={event => setClientId(event.target.value)} placeholder="123456789-abc.apps.googleusercontent.com" autoComplete="off" spellCheck={false}/></label>
-      <small>Nur nötig, wenn du Versandbestätigungen direkt aus Gmail importieren möchtest. Der Zugriff ist ausschließlich lesend; dein Supabase-Login bleibt davon getrennt.</small>
-      <label className="gmail-ai-toggle">
-        <input type="checkbox" checked={aiMatching} onChange={event => setAiMatching(event.target.checked)}/>
-        <span><strong>KI-Produktabgleich aktivieren (4-Modelle-Ensemble)</strong><small>Optional: BGE-M3, Google EmbeddingGemma 2 und Qwen3 suchen unabhängig semantisch passende Produkte; BGE-Reranker prüft die besten Kandidaten direkt gegeneinander. Nur minimierte Textausschnitte, Absender-Domain und Produktdaten gehen an Cloudflare Workers AI. Deine bestätigten Betreff-/Absender-Zuordnungen lernt die App zusätzlich lokal. Die Vorschläge bleiben prüfpflichtig.</small></span>
-      </label>
-      <small className="gmail-learning-info">{learningHints.length} gespeicherte Zuordnungsregel(n) aus von dir bestätigten Versandmails. Gespeichert werden nur Absender-Domain und markante Betreffwörter.</small>
-      <div className="gmail-setup-links"><a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noreferrer">Gmail API aktivieren <ExternalLink size={11}/></a><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">OAuth Client-ID erstellen <ExternalLink size={11}/></a><a href="https://developers.google.com/identity/oauth2/web/guides/use-token-model" target="_blank" rel="noreferrer">Google-Anleitung <ExternalLink size={11}/></a></div>
-      <div className="gmail-origin"><span>Autorisierte JavaScript-Quelle:</span><code>{window.location.origin}</code><button type="button" onClick={() => void navigator.clipboard?.writeText(window.location.origin)}>Kopieren</button></div>
-    </div>
-    <div className="gmail-controls"><label className="field"><span>Zeitraum durchsuchen</span><select value={days} onChange={event => setDays(event.target.value)}><option value="30">Letzte 30 Tage</option><option value="90">Letzte 90 Tage</option><option value="180">Letzte 180 Tage</option><option value="365">Letztes Jahr</option></select></label><button type="button" className="button-primary" onClick={connectAndScan} disabled={scanning || !ready || !clientId.trim()}><Mail size={14}/>{scanning ? 'Gmail wird durchsucht …' : accessToken ? 'Erneut nach Versandmails suchen' : 'Gmail verbinden & suchen'}</button>{accessToken && <button type="button" className="button-ghost" onClick={() => { const google = (window as Window & { google?: GoogleIdentity }).google; if (accessToken) google?.accounts?.oauth2?.revoke?.(accessToken, () => undefined); setAccessToken(''); setCandidates([]); setMessage('Gmail-Zugriff wurde getrennt. Die Google-Freigabe wurde zum Widerruf angefordert.') }}>Trennen</button>}</div>
-    {message && <p className="gmail-message" role="status">{message}</p>}
-    {error && <p className="gmail-error" role="alert">{error}</p>}
-    {candidates.length > 0 && <div className="gmail-candidates"><div className="gmail-candidates-heading"><strong>Gefundene Versandlinks</strong><span>{candidates.length} zur Prüfung</span></div>
-      {candidates.map(candidate => <article className="gmail-candidate" key={candidate.id}>
-        <div className="gmail-candidate-top"><div><strong>{candidate.subject}</strong><small>{candidate.sender} · {candidate.date ? new Date(candidate.date).toLocaleDateString('de-DE') : 'Datum unbekannt'} · {candidate.carrier}</small></div><span className={candidate.direction === 'incoming' ? 'gmail-direction incoming' : 'gmail-direction outgoing'}>{candidate.direction === 'incoming' ? 'Eingang' : 'Ausgang'}</span></div>
-        {candidate.snippet && <p>{candidate.snippet}</p>}
-        {candidate.trackingUrl ? <a className="gmail-track-link" href={candidate.trackingUrl} target="_blank" rel="noreferrer">{candidate.trackingUrl} <ExternalLink size={11}/></a> : <small>Kein direkter Tracking-Link in der E-Mail – Sendungsnummer kann trotzdem übernommen werden.</small>}
-        {candidate.trackingNumber && <small>Sendungsnummer: {candidate.trackingNumber}</small>}
-        <small>{candidate.matchSource === 'KI-Ensemble' ? 'KI-Match-Score: ' + candidate.matchConfidence.toFixed(2) + '/1.00 · ' + (candidate.matchReason || 'Bitte prüfen') : candidate.matchSource === 'Eigene bestätigte Zuordnung' ? (candidate.matchReason || 'Eigene bestätigte Zuordnung') : candidate.suggestedProductId ? (candidate.matchSource === 'Manuell' ? 'Manuell ausgewählt – bitte vor dem Übernehmen prüfen.' : 'Regelbasierter Vorschlag · ' + Math.round(candidate.matchConfidence * 100) + '/100 (bitte prüfen)') : 'Keine eindeutige Produktzuordnung – bitte manuell auswählen'}</small>
-        <div className="gmail-candidate-actions"><label className="field"><span>Produkt zuordnen</span><select value={candidate.suggestedProductId} onChange={event => setCandidates(current => current.map(item => item.id === candidate.id ? { ...item, suggestedProductId: event.target.value, matchSource: event.target.value ? 'Manuell' : undefined, matchReason: undefined } : item))}><option value="">Produkt auswählen …</option>{products.map(product => <option key={product.id} value={product.id}>{product.name} · {product.status}</option>)}</select></label><label className="field"><span>Versandrichtung</span><select value={candidate.direction} onChange={event => setCandidates(current => current.map(item => item.id === candidate.id ? { ...item, direction: event.target.value as ShippingDirection } : item))}><option value="incoming">Eingehend · Einkauf</option><option value="outgoing">Ausgehend · Verkauf</option></select></label><button type="button" className="button-primary" onClick={() => applyCandidate(candidate)} disabled={!candidate.suggestedProductId}>Übernehmen</button><button type="button" className="button-ghost" onClick={() => setCandidates(current => current.filter(item => item.id !== candidate.id))}>Verwerfen</button></div>
-      </article>)}
-    </div>}
-    <small className="gmail-privacy">Gmail wird nur lesend durchsucht. Ohne aktivierte KI bleibt die Auswertung im Browser; bestätigte Lernregeln werden synchronisiert. Bei aktivierter KI gehen minimierte Textausschnitte und Produktdaten an Cloudflare Workers AI. Der kurzlebige Gmail-Token wird nicht gespeichert. Kein Treffer wird ohne deine Bestätigung übernommen.</small>
-    </div>
-  </details>
 }
 
 function HelpModal({ onClose }: { onClose: () => void }) {

@@ -1342,6 +1342,19 @@ function App() {
               <p className="fx-disclaimer">EZB-Referenzkurse dienen zur Orientierung. Bank-, Karten- und Plattformgebühren können abweichen.</p>
               <div className="setting-row"><div><strong>Erscheinungsbild</strong><span>Wechsle zwischen dunklem und hellem Design.</span></div><button className="setting-toggle" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={15}/> : <Moon size={15}/>} {theme === 'dark' ? 'Helles Design' : 'Dark Mode'}</button></div>
             </section>
+            <section className="settings-group">
+              <div className="settings-group-heading"><span className="settings-group-icon"><HardDrive size={17}/></span><div><h3>Datensicherung</h3><p>Produkte, Einstellungen und Originalbelege sichern oder wiederherstellen.</p></div></div>
+              <div className="backup-section">
+                <div className="backup-heading"><div><strong>Vollständiges Backup</strong><span>Erstelle eine PDF-Sicherung mit deinen Produkten und den zugehörigen Originalbelegen. Du kannst sie später auf einem anderen Gerät wiederherstellen.</span></div></div>
+                <div className="backup-actions">
+                  <button className="button-primary" onClick={() => void createBackup()} disabled={backupBusy}><ArrowDownToLine size={15}/>{backupBusy ? 'PDF wird erstellt …' : 'PDF-Backup erstellen'}</button>
+                  <button className="button-secondary" onClick={() => backupInput.current?.click()} disabled={backupBusy}><FileUp size={15}/> Backup importieren</button>
+                  <input ref={backupInput} type="file" accept=".pdf,application/pdf,.zip,application/zip,.json,application/json,application/octet-stream" hidden onChange={e => void restoreBackup(e.target.files?.[0])}/>
+                </div>
+                {pendingBackupFile && <div className="backup-actions"><button className="button-primary" onClick={() => void shareBackupFile()}><ArrowUpRight size={15}/> PDF in Dateien sichern / teilen</button><button className="button-secondary" onClick={downloadBackupFile}><ArrowDownToLine size={15}/> PDF herunterladen</button></div>}
+                {backupMessage && <p className="backup-message" role="status">{backupMessage}</p>}
+              </div>
+            </section>
             <section className="settings-group settings-account-group"><div className="settings-group-heading"><span className="settings-group-icon"><Settings size={17}/></span><div><h3>Konto</h3><p>Beende die Sitzung auf diesem Gerät. Deine Cloud-Daten bleiben erhalten.</p></div></div><div className="setting-row settings-signout-row"><div><strong>Abmelden</strong><span>Du kannst dich jederzeit wieder mit Google anmelden.</span></div><button className="button-ghost" onClick={() => void signOut()}><LogOut size={15}/> Abmelden</button></div></section>
           </section>}
           <footer className="page-footer"><span className="footer-brand">Reselling Manager</span><span className="footer-separator" aria-hidden="true">·</span><span>Einfach den Überblick behalten</span><span className="footer-separator" aria-hidden="true">·</span><small>Version {APP_VERSION}</small></footer>

@@ -1177,7 +1177,7 @@ function App() {
     return matchesSearch && matchesStatus && matchesCategory
   }), [products, search, filter, categoryFilter])
 
-  async function saveProduct(batch: Product[], invoiceFile?: File | null): Promise<boolean> {
+  async function saveProduct(batch: Product[], invoiceFile?: File | null, productPhotoFile?: File | null): Promise<boolean> {
     if (batch.length === 0) return false
     setDataError('')
       let receiptPath = batch[0].receiptPath || ''
@@ -1185,8 +1185,16 @@ function App() {
     try {
       if (!userId) throw new Error('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.')
       if (invoiceFile) receiptPath = await uploadCloudReceipt(userId, invoiceFile)
+      if (productPhotoFile) {
+        const extension = (productPhotoFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
+        const photoPath = `${userId}/${crypto.randomUUID()}.${extension}`
+        const { error: photoUploadError } = await supabase.storage.from('product-images').upload(photoPath, productPhotoFile, { contentType: productPhotoFile.type || 'image/jpeg', upsert: false })
+        if (photoUploadError) throw photoUploadError
+        const { data: photoUrlData } = supabase.storage.from('product-images').getPublicUrl(photoPath)
+        batch = batch.map(product => ({ ...product, imageUrl: photoUrlData.publicUrl, imageAttribution: 'Eigenes Foto', imageLicense: '' }))
+      }
     } catch (error) {
-      setDataError(error instanceof Error ? error.message : 'Der Beleg konnte nicht in der Cloud gespeichert werden.')
+      setDataError(error instanceof Error ? error.message : 'Der Beleg oder das Produktfoto konnte nicht in der Cloud gespeichert werden.')
       return false
     }
 
@@ -1513,6 +1521,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const [imageUrl, setImageUrl] = useState(product?.imageUrl || '')
   const [imageAttribution, setImageAttribution] = useState(product?.imageAttribution || '')
   const [imageLicense, setImageLicense] = useState(product?.imageLicense || '')
+  const [productPhotoFile, setProductPhotoFile] = useState<File | null>(null)
   const [receiptPath, setReceiptPath] = useState(product?.receiptPath || '')
   const [receiptUrl, setReceiptUrl] = useState('')
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null)
@@ -1530,6 +1539,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const [saving, setSaving] = useState(false)
   const cameraInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const productPhotoInput = useRef<HTMLInputElement>(null)
   const receiptInput = useRef<HTMLInputElement>(null)
   const selectedLines = invoiceLines.filter(line => line.selected)
   const selectedLineTotal = selectedLines.reduce((sum, line) => sum + Number(line.amount || 0), 0)
@@ -1761,7 +1771,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       }))
     }
 
-    void onSave(products, invoiceFile).then(saved => {
+    void onSave(products, invoiceFile, productPhotoFile).then(saved => {
       if (saved) onClose()
     }).finally(() => setSaving(false))
   }
@@ -1817,8 +1827,9 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
           <label className="field"><span>Gekauft bei</span><select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">Nicht angegeben</option><option>eBay</option><option>Kleinanzeigen</option><option>Vinted</option><option>Cardmarket</option><option>Facebook Marketplace</option><option>Sonstige</option></select></label>
           {invoiceLines.length === 0 && <div className="product-image-optional full">
             <span>Produktfoto (optional)</span>
-            {imageUrl ? <div className="selected-image"><img src={imageUrl} alt="Produktbild"/><div><strong>Produktbild ausgewählt</strong><small>{imageAttribution ? 'Bildnachweis: ' + imageAttribution : 'Bild automatisch gewählt'}{imageLicense ? ' · ' + imageLicense : ''}</small><button type="button" onClick={() => {setImageUrl('');setImageAttribution('');setImageLicense('')}}>Entfernen</button></div></div> : <div className="image-empty"><ImagePlus size={18}/><span>{imageError || 'Noch kein Produktfoto hinterlegt.'}</span></div>}
-            <div className="image-search-row"><button type="button" className="button-secondary" disabled={!name.trim() || imageBusy} onClick={() => {setImageOptionsVisible(v=>!v); if (!imageResults.length) void loadImages(name,true)}}>{imageBusy ? <RefreshCw size={14} className="spin"/> : <Search size={14}/>} {imageOptionsVisible ? 'Auswahl schließen' : 'Produktfoto suchen'}</button>{name.trim() && <a href={googleImagesUrl(name)} target="_blank" rel="noreferrer">Google Bilder <ExternalLink size={12}/></a>}</div>
+            <input ref={productPhotoInput} type="file" accept="image/*" hidden onChange={e => {const file=e.target.files?.[0]; if(file){setProductPhotoFile(file);setImageUrl('');setImageAttribution('Eigenes Foto');setImageLicense('');setImageOptionsVisible(false)} e.currentTarget.value=''}}/>
+            {productPhotoFile ? <div className="selected-image"><img src={URL.createObjectURL(productPhotoFile)} alt="Eigenes Produktfoto"/><div><strong>{productPhotoFile.name}</strong><small>Eigenes Foto · wird beim Speichern hochgeladen</small><button type="button" onClick={() => {setProductPhotoFile(null);if(product) setImageUrl(product.imageUrl || '');else setImageUrl('')}}>Auswahl entfernen</button></div></div> : imageUrl ? <div className="selected-image"><img src={imageUrl} alt="Produktbild"/><div><strong>Produktbild ausgewählt</strong><small>{imageAttribution ? 'Bildnachweis: ' + imageAttribution : 'Bild automatisch gewählt'}{imageLicense ? ' · ' + imageLicense : ''}</small><button type="button" onClick={() => {setImageUrl('');setImageAttribution('');setImageLicense('')}}>Entfernen</button></div></div> : <div className="image-empty"><ImagePlus size={18}/><span>{imageError || 'Noch kein Produktfoto hinterlegt.'}</span></div>}
+            <div className="image-search-row"><button type="button" className="button-secondary" onClick={() => productPhotoInput.current?.click()}><ImagePlus size={14}/> Eigenes Foto auswählen</button><button type="button" className="button-secondary" disabled={!name.trim() || imageBusy} onClick={() => {setImageOptionsVisible(v=>!v); if (!imageResults.length) void loadImages(name,true)}}>{imageBusy ? <RefreshCw size={14} className="spin"/> : <Search size={14}/>} {imageOptionsVisible ? 'Auswahl schließen' : 'Produktfoto suchen'}</button>{name.trim() && <a href={googleImagesUrl(name)} target="_blank" rel="noreferrer">Google Bilder <ExternalLink size={12}/></a>}</div>
             {imageOptionsVisible && <div className="image-suggestions">{imageResults.map(item => <button type="button" key={item.id} className={imageUrl===item.url ? 'image-choice-thumb chosen' : 'image-choice-thumb'} onClick={() => {setImageUrl(item.url);setImageAttribution(item.creator);setImageLicense(item.license);setImageOptionsVisible(false)}}><img src={item.thumbnail} alt={item.title}/><span>{item.creator || item.title}</span></button>)}</div>}
           </div>}
           {invoiceLines.length === 0 && purchaseCurrency !== 'EUR' && purchasePrice !== '' && <p className="currency-preview full" role="status">Wird gespeichert als {formatBaseAmount(purchasePriceInEur, 'EUR', exchangeRates.rates)} · EZB-Referenzkurs vom {exchangeRates.date ? new Date(exchangeRates.date + 'T12:00:00').toLocaleDateString('de-DE') : 'letzten verfügbaren Banktag'}</p>}

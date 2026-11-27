@@ -16,8 +16,7 @@ import { googleImagesUrl, searchProductImages, type ProductImageResult } from '.
 import { CURRENCY_OPTIONS, convertAmountToEur, fetchEcbReferenceRates, formatBaseAmount, isSupportedCurrency, readCachedExchangeRates, saveCachedExchangeRates, type CurrencyCode, type ExchangeRateSnapshot } from './lib/currency'
 
 type Status = 'Auf Lager' | 'Verkauft'
-const PRODUCT_CATEGORIES = ['Elektronik', 'TCG', 'Alternative'] as const
-type ProductCategory = typeof PRODUCT_CATEGORIES[number]
+type ProductCategory = string
 type Product = {
   id: string
   groupId?: string
@@ -68,12 +67,7 @@ function splitMoneyAmount(total: number, count: number): number[] {
 }
 
 function normalizeProductCategory(value: unknown): ProductCategory | '' {
-  if (typeof value !== 'string' || !value.trim()) return ''
-  const category = value.trim().toLocaleLowerCase('de-DE').replace(/\s+/g, ' ')
-  if (['elektronik', 'electronics', 'electronic', 'elektronikartikel'].includes(category)) return 'Elektronik'
-  if (['tcg', 'trading card game', 'trading card games', 'trading cards', 'sammelkarten', 'pokemon', 'pokémon'].includes(category)) return 'TCG'
-  if (['alternative', 'alternativ'].includes(category)) return 'Alternative'
-  return 'Alternative'
+  return typeof value === 'string' ? value.trim() : ''
 }
 
 function normalizeProductUnits(records: Array<Partial<Product>>): Product[] {
@@ -529,6 +523,8 @@ function App() {
   const [cloudLoadRetry, setCloudLoadRetry] = useState(0)
   const [cloudSyncRetry, setCloudSyncRetry] = useState(0)
   const [products, setProducts] = useState<Product[]>([])
+  const [folders, setFolders] = useState<{id:string;name:string}[]>([])
+  const [activeFolder, setActiveFolder] = useState<string | null>(null)
   const loadedUserIdRef = useRef<string | null>(null)
   const syncedProductsRef = useRef<Product[]>([])
   const currentProductsRef = useRef<Product[]>([])
@@ -668,17 +664,29 @@ function App() {
     syncedProductsRef.current = []
 
     async function loadAccountData() {
-      const [productsResult, settingsResult] = await Promise.all([
+      const [productsResult, settingsResult, foldersResult] = await Promise.all([
         supabase.from('products').select('*').eq('user_id', userId).is('deleted_at', null).order('created_at', { ascending: false }),
         supabase.from('user_settings').select('*').eq('user_id', userId).maybeSingle(),
+        supabase.from('product_folders').select('id,name').eq('user_id', userId).order('name'),
       ])
       if (productsResult.error) throw productsResult.error
       if (settingsResult.error) throw settingsResult.error
+      if (foldersResult.error) throw foldersResult.error
       if (!active) return
 
       const rows = (productsResult.data || []) as CloudProductRow[]
       const settings = settingsResult.data || { currency: 'EUR', theme: 'dark' }
       const loadedProducts = rows.map(cloudRowToProduct)
+      const loadedFolders = (foldersResult.data || []) as {id:string;name:string}[]
+      const missingFolders = [...new Set(loadedProducts.map(p => p.category).filter(Boolean))].filter(name => !loadedFolders.some(f => f.name === name))
+      let finalFolders = loadedFolders
+      if (missingFolders.length) {
+        const { data: createdFolders, error: createFoldersError } = await supabase.from('product_folders').insert(missingFolders.map(name => ({user_id:userId,name}))).select('id,name')
+        if (createFoldersError) throw createFoldersError
+        finalFolders = [...loadedFolders, ...((createdFolders || []) as {id:string;name:string}[])]
+      }
+      setFolders(finalFolders)
+      setActiveFolder(null)
 
       syncedProductsRef.current = loadedProducts
       setProducts(loadedProducts)
@@ -1205,6 +1213,30 @@ function App() {
     setProducts(current => current.filter(p => p.id !== id))
   }
   function openNew() { setEditing(null); setShowForm(true) }
+  async function createFolder() {
+    const name = window.prompt('Name des neuen Ordners?')?.trim()
+    if (!name || folders.some(f => f.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return
+    const { data, error } = await supabase.from('product_folders').insert({ user_id:userId, name }).select('id,name').single()
+    if (error) { setDataError('Ordner konnte nicht erstellt werden: '+error.message); return }
+    setFolders(current => [...current, data].sort((a,b)=>a.name.localeCompare(b.name,'de')))
+  }
+  async function renameFolder(folder:{id:string;name:string}) {
+    const name = window.prompt('Neuer Ordnername:', folder.name)?.trim()
+    if (!name || name===folder.name || folders.some(f=>f.id!==folder.id&&f.name.toLocaleLowerCase()===name.toLocaleLowerCase())) return
+    const { error } = await supabase.from('product_folders').update({name}).eq('id',folder.id).eq('user_id',userId)
+    if (error) { setDataError('Ordner konnte nicht umbenannt werden: '+error.message); return }
+    setFolders(current=>current.map(f=>f.id===folder.id?{...f,name}:f))
+    setProducts(current=>current.map(p=>p.category===folder.name?{...p,category:name}:p))
+    if(activeFolder===folder.name)setActiveFolder(name)
+  }
+  async function deleteFolder(folder:{id:string;name:string}) {
+    if (!window.confirm('Ordner „'+folder.name+'“ löschen? Die Produkte werden nach „Unsortiert“ verschoben.')) return
+    const { error } = await supabase.from('product_folders').delete().eq('id',folder.id).eq('user_id',userId)
+    if (error) { setDataError('Ordner konnte nicht gelöscht werden: '+error.message); return }
+    setFolders(current=>current.filter(f=>f.id!==folder.id))
+    setProducts(current=>current.map(p=>p.category===folder.name?{...p,category:'Unsortiert'}:p))
+    if(activeFolder===folder.name)setActiveFolder(null)
+  }
 
 
   const navItems: { label: Section; icon: typeof LayoutDashboard }[] = [
@@ -1285,9 +1317,17 @@ function App() {
           {section === 'Produkte' && (
             <>
               <div className="page-header"><div><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
-              <div className="panel inventory-panel"><div className="inventory-toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Produkte suchen..."/></div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div><div className="filter-control"><Tag size={16}/><select aria-label="Kategorie filtern" value={categoryFilter} onChange={e => setCategoryFilter(e.target.value as ProductCategory | 'Alle')}><option value="Alle">Alle Kategorien</option>{PRODUCT_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}</select></div></div></div>
-                {visibleProducts.length ? <ProductTable products={visibleProducts} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/> : <EmptyState icon={<Package size={22}/>} title={products.length ? 'Keine Produkte gefunden' : 'Noch keine Produkte vorhanden'} text={products.length ? 'Passe deine Suche oder den Filter an.' : 'Füge dein erstes Produkt hinzu, um deinen Bestand aufzubauen.'} action={!products.length ? <button className="button-secondary" onClick={openNew}><Plus size={15}/> Produkt anlegen</button> : undefined}/>}
-              </div>
+              <div className="panel inventory-panel">
+                {!activeFolder ? <>
+                  <div className="folder-toolbar"><div><h2>Deine Ordner</h2><p>Produkte nach deinen eigenen Kategorien organisiert.</p></div><button className="button-primary" onClick={createFolder}><Plus size={16}/> Ordner erstellen</button></div>
+                  <div className="folder-grid">{folders.map(folder=>{const items=products.filter(p=>p.category===folder.name);return <div className="folder-card" key={folder.id}><button className="folder-open" onClick={()=>{setActiveFolder(folder.name);setSearch('');setFilter('Alle')}}><span className="folder-visual"><Package size={24}/></span><strong>{folder.name}</strong><small>{items.length} {items.length===1?'Produkt':'Produkte'}</small></button><div className="folder-actions"><button onClick={()=>renameFolder(folder)} title="Umbenennen"><Pencil size={14}/></button><button onClick={()=>deleteFolder(folder)} title="Löschen"><Trash2 size={14}/></button></div></div>})}</div>
+                  {folders.length===0&&<EmptyState icon={<Package size={22}/>} title="Noch keine Ordner" text="Erstelle deinen ersten Ordner, um dein Inventar übersichtlich zu organisieren."/>}
+                </> : <>
+                  <div className="folder-toolbar"><div><button className="text-action" onClick={()=>setActiveFolder(null)}>← Alle Ordner</button><h2>{activeFolder}</h2><p>{products.filter(p=>p.category===activeFolder).length} Produkte in diesem Ordner</p></div><button className="button-primary" onClick={()=>{setEditing(null);setShowForm(true)}}><Plus size={16}/> Produkt hinzufügen</button></div>
+                  <div className="inventory-toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Produkte suchen..."/></div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div></div></div>
+                  {products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter).length ? <ProductTable products={products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/> : <EmptyState icon={<Package size={22}/>} title="Ordner ist leer" text="Füge Produkte hinzu oder verschiebe bestehende Produkte über deren Bearbeiten-Menü in diesen Ordner."/>}
+                </>}
+              </div>>
             </>
           )}
 
@@ -1331,7 +1371,7 @@ function App() {
         </div>
       </main>
 
-      {showForm && <ProductModal product={editing} onClose={() => {setShowForm(false);setEditing(null)}} onSave={saveProduct} exchangeRates={exchangeRates}/>}
+      {showForm && <ProductModal product={editing} folders={folders} defaultFolder={activeFolder || ''} onClose={() => {setShowForm(false);setEditing(null)}} onSave={saveProduct} exchangeRates={exchangeRates}/>}
       {selling && <SaleModal product={selling} onClose={() => setSelling(null)} onSave={saveSale}/>}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)}/>}
       {receiptProduct && <ReceiptModal product={receiptProduct} onClose={() => setReceiptProduct(null)}/>}
@@ -1455,14 +1495,16 @@ function SaleModal({ product, onClose, onSave }: {
   </form></div>
 }
 
-function ProductModal({ product, onClose, onSave, exchangeRates }: {
+function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchangeRates }: {
   product: Product | null
+  folders: {id:string;name:string}[]
+  defaultFolder: string
   onClose: () => void
   onSave: (products: Product[], invoiceFile?: File | null) => Promise<boolean>
   exchangeRates: ExchangeRateSnapshot
 }) {
   const [name, setName] = useState(product?.name || '')
-  const [category, setCategory] = useState<ProductCategory | ''>(product?.category || '')
+  const [category, setCategory] = useState<ProductCategory | ''>(product?.category || defaultFolder)
   const [platform, setPlatform] = useState(product?.platform || '')
   const [purchasePrice, setPurchasePrice] = useState(product?.purchasePrice.toString() || '')
   const [purchaseCurrency, setPurchaseCurrency] = useState<CurrencyCode>('EUR')
@@ -1770,7 +1812,7 @@ function ProductModal({ product, onClose, onSave, exchangeRates }: {
         <summary>Weitere Angaben (optional)</summary>
         <div className="form-grid product-extra-grid">
           {invoiceLines.length === 0 && <label className="field"><span>Einkaufswährung</span><select value={purchaseCurrency} onChange={e=>setPurchaseCurrency(e.target.value as CurrencyCode)}>{availableCurrencies.map(option => <option key={option.code} value={option.code}>{option.code} · {option.label}</option>)}</select></label>}
-          <label className="field"><span>Kategorie</span><select value={category} onChange={e=>setCategory(e.target.value as ProductCategory | '')}><option value="">Keine Kategorie</option>{PRODUCT_CATEGORIES.map(option => <option key={option} value={option}>{option}</option>)}</select></label>
+          <label className="field"><span>Ordner</span><select value={category} onChange={e=>setCategory(e.target.value)}><option value="">Unsortiert</option>{folders.map(option => <option key={option.id} value={option.name}>{option.name}</option>)}</select></label>
           <label className="field"><span>Einkaufsdatum</span><input type="date" value={purchaseDate} onChange={e=>setPurchaseDate(e.target.value)}/></label>
           <label className="field"><span>Gekauft bei</span><select value={platform} onChange={e=>setPlatform(e.target.value)}><option value="">Nicht angegeben</option><option>eBay</option><option>Kleinanzeigen</option><option>Vinted</option><option>Cardmarket</option><option>Facebook Marketplace</option><option>Sonstige</option></select></label>
           {invoiceLines.length === 0 && <div className="product-image-optional full">

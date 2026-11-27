@@ -1100,3 +1100,10 @@ body{background:#f6f7f9}
 :root[data-theme="dark"] .folder-visual{background:#27334a;color:#a8c1e4}
 :root[data-theme="dark"] .folder-actions button{background:#222b40;border-color:#3b465e;color:#bac5d7}
 @media(max-width:560px){.folder-toolbar{align-items:flex-start;flex-direction:column}.folder-toolbar>.button-primary{width:100%;justify-content:center}.folder-grid{grid-template-columns:minmax(0,1fr);gap:9px}.folder-card{padding:10px}}
+
+/* Performance panel: aligned, compact KPI layout */
+.performance-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:24px 0 20px;}
+.performance-numbers div{min-width:0;align-content:start;gap:8px;}
+.performance-numbers span{font-size:clamp(9px,1vw,11px);line-height:1.35;white-space:normal;}
+.performance-numbers strong{font-size:clamp(14px,1.65vw,20px);line-height:1.2;overflow-wrap:anywhere;}
+@media(max-width:520px){.performance-numbers{gap:8px;padding:20px 0 16px}.performance-numbers span{font-size:9px}.performance-numbers strong{font-size:clamp(12px,3.7vw,16px)}}

@@ -155,7 +155,7 @@ body{background:#f1eff8}
 .product-table th{white-space:nowrap}
 .product-table td:nth-child(2){font-variant-numeric:tabular-nums;font-weight:700;color:#6c5bc0}
 .invoice-entry{padding:18px 24px 0}
-.invoice-choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.invoice-choice-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .invoice-choice{min-height:145px;text-align:left;border:1px solid #e6e1f4;background:linear-gradient(145deg,#faf8ff,#fff8fb);border-radius:12px;padding:15px;display:flex;flex-direction:column;align-items:flex-start;gap:7px;color:#354057}
 .invoice-choice.featured{border-color:#cdbefb;background:linear-gradient(145deg,#f3efff,#fff1f7)}
 .invoice-choice:hover{border-color:#aa8df3;transform:translateY(-1px);box-shadow:0 8px 20px #7656f61a}

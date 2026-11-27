@@ -6,18 +6,9 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"],
+    "run_worker_first": [
+      "/api/*"
+    ],
     "not_found_handling": "single-page-application"
-  },
-  "ai": {
-    "binding": "AI"
-  },
-  "triggers": {
-    "crons": ["0 */6 * * *"]
-  },
-  "previews": {
-    "ai": {
-      "binding": "AI"
-    }
   }
 }

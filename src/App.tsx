@@ -59,7 +59,7 @@ const PRODUCTS_STORAGE_KEY = 'reselling-products'
 const RECEIPTS_DB_NAME = 'reselling-manager-local'
 const RECEIPTS_STORE = 'receipts'
 
-const APP_VERSION = '0.4.1'
+const APP_VERSION = '0.5.0'
 let activeCurrency: CurrencyCode = 'EUR'
 let activeExchangeRates: ExchangeRateSnapshot['rates'] = { EUR: 1 }
 const money = (value: number) => formatBaseAmount(value, activeCurrency, activeExchangeRates)
@@ -503,7 +503,7 @@ async function createBackupPdf(archive: Blob, products: Product[], receiptCount:
   write('Produkte: ' + products.length)
   write('Originalbelege im privaten Cloud-Speicher: ' + receiptCount)
   write('Gespeicherte Produktdaten, Verkaufsdaten, Kosten, Mengen, Kategorien, Plattformen und Bildquellen')
-  write('Währung, Design und Gmail-Lernregeln des angemeldeten Kontos')
+  write('Währung und Design des angemeldeten Kontos')
   gap(18)
   write('PRODUKTUEBERSICHT', 11, bold, accent)
   if (products.length === 0) write('Es waren keine Produkte gespeichert.')

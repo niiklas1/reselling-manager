@@ -1289,6 +1289,42 @@ function App() {
 
       {mobileNav && <button className="mobile-backdrop" aria-label="Menü schließen" onClick={() => setMobileNav(false)}/>}
 
+      <nav className="mobile-bottom-nav" aria-label="Hauptnavigation">
+        {navItems.slice(0, 2).map(({ label, icon: Icon }) => (
+          <button
+            key={label}
+            type="button"
+            className={section === label ? 'mobile-bottom-link selected' : 'mobile-bottom-link'}
+            aria-current={section === label ? 'page' : undefined}
+            onClick={() => { setSection(label); setMobileNav(false) }}
+          >
+            <Icon size={20} strokeWidth={section === label ? 2.3 : 1.9}/>
+            <span>{label}</span>
+          </button>
+        ))}
+        <button
+          type="button"
+          className="mobile-bottom-add"
+          aria-label="Produkt hinzufügen"
+          title="Produkt hinzufügen"
+          onClick={() => { setMobileNav(false); openNew() }}
+        >
+          <Plus size={25} strokeWidth={2.4}/>
+        </button>
+        {navItems.slice(2).map(({ label, icon: Icon }) => (
+          <button
+            key={label}
+            type="button"
+            className={section === label ? 'mobile-bottom-link selected' : 'mobile-bottom-link'}
+            aria-current={section === label ? 'page' : undefined}
+            onClick={() => { setSection(label); setMobileNav(false) }}
+          >
+            <Icon size={20} strokeWidth={section === label ? 2.3 : 1.9}/>
+            <span>{label}</span>
+          </button>
+        ))}
+      </nav>
+
       <main className="main-area">
         <header className="topbar">
           <button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button>

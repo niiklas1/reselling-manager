@@ -1385,7 +1385,7 @@ function App() {
           )}
 
           {section === 'Auswertungen' && <section className="panel coming-panel"><div className="coming-icon"><Sparkles size={23}/></div><h2>Auswertungen</h2><p>Hier bauen wir deine Monatsübersichten, Gewinnentwicklung und Plattformvergleiche auf.</p><span className="coming-tag">WIRD ALS NÄCHSTES ERWEITERT</span></section>}
-          {section === 'Account Generator' && <AccountGenerator />}
+          {section === 'Account Generator' && <AccountGenerator accessToken={authSession.access_token}/>} 
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>
@@ -1428,10 +1428,11 @@ function App() {
 
 function TrendingUpIcon() { return <ChartNoAxesCombined size={19}/> }
 
-function AccountGenerator() {
+function AccountGenerator({ accessToken }: { accessToken: string }) {
   const [values, setValues] = useState({ firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const [running, setRunning] = useState(false)
 
   const update = <K extends keyof typeof values>(name: K, value: typeof values[K]) => setValues(current => ({ ...current, [name]: value }))
 
@@ -1443,17 +1444,20 @@ function AccountGenerator() {
     if (values.password !== values.passwordConfirmation) { setError('Die beiden Passwörter stimmen nicht überein.'); return }
     if (!values.consent) { setError('Bitte bestätige, dass du deine eigenen Daten verwendest.'); return }
 
-    // Keep credentials out of localStorage and the cloud. The clipboard intentionally
-    // contains no password, so it can safely help with the manually verified steps.
-    const summary = [
-      `${values.firstName.trim()} ${values.lastName.trim()}`,
-      `${values.street.trim()} ${values.houseNumber.trim()}`,
-      `${values.postalCode.trim()} ${values.city.trim()}`,
-      values.email.trim(),
-    ].join('\n')
-    try { await navigator.clipboard.writeText(summary) } catch { /* Clipboard access is optional. */ }
-    window.open('https://www.otto.de/customer-registration/customerAccount', '_blank', 'noopener,noreferrer')
-    setMessage('OTTO wurde in einem neuen Tab geöffnet. Deine Kontaktangaben wurden ohne Passwort in die Zwischenablage kopiert. Sicherheitsprüfungen und die endgültige Registrierung bestätigst du selbst.')
+    setRunning(true)
+    try {
+      const response = await fetch('/api/otto/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
+        body: JSON.stringify(values),
+      })
+      const result = await response.json() as { ok?: boolean; message?: string; error?: string }
+      if (!response.ok || !result.ok) throw new Error(result.error || result.message || 'Die Registrierung konnte nicht abgeschlossen werden.')
+      setMessage(result.message || 'Der OTTO-Account wurde erfolgreich erstellt.')
+      setValues({ firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Die Registrierung konnte nicht abgeschlossen werden.')
+    } finally { setRunning(false) }
   }
 
   return <section className="account-generator">
@@ -1475,12 +1479,12 @@ function AccountGenerator() {
         <label className="account-consent"><input required type="checkbox" checked={values.consent} onChange={event => update('consent', event.target.checked)}/><span>Ich bestätige, dass ich diesen Account ausschließlich für mich selbst und mit meinen eigenen Daten anlege.</span></label>
         {error && <p className="inline-error" role="alert">{error}</p>}
         {message && <p className="account-success" role="status">{message}</p>}
-        <button className="button-primary account-start" type="submit">Registrierung vorbereiten <ExternalLink size={15}/></button>
+        <button className="button-primary account-start" type="submit" disabled={running}>{running ? 'Account wird erstellt …' : 'Account automatisch erstellen'} <ExternalLink size={15}/></button>
       </form>
       <aside className="panel account-generator-info">
         <div className="account-info-icon"><Sparkles size={22}/></div><h2>So funktioniert es</h2>
-        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>OTTO öffnen</strong><span>Die Registrierungsseite startet in einem neuen Tab; die Kontaktangaben liegen ohne Passwort in deiner Zwischenablage bereit.</span></li><li><strong>Selbst bestätigen</strong><span>Passwort, CAPTCHA, E-Mail- oder SMS-Code und die endgültige Registrierung bleiben bewusst bei dir.</span></li></ol>
-        <div className="account-privacy"><CheckCircle2 size={16}/><span>Keine Passwörter in der Cloud · keine Umgehung von Sicherheitsprüfungen</span></div>
+        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>Automatischer Ablauf</strong><span>Ein kurzlebiger Cloudflare-Browser füllt die OTTO-Registrierung aus und übermittelt sie.</span></li><li><strong>Ergebnis erhalten</strong><span>Der Bereich zeigt dir unmittelbar, ob OTTO die Kontoerstellung bestätigt hat.</span></li></ol>
+        <div className="account-privacy"><CheckCircle2 size={16}/><span>Keine Speicherung von Passwörtern oder Registrierungsdaten in Supabase</span></div>
       </aside>
     </div>
   </section>

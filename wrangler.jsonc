@@ -2,7 +2,11 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "reselling-manager",
   "main": "./src/worker.ts",
-  "compatibility_date": "2026-11-17",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "browser": {
+    "binding": "BROWSER"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

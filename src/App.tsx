@@ -36,7 +36,7 @@ type Product = {
   imageLicense: string
   receiptPath: string
 }
-type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Auswertungen' | 'Einstellungen'
+type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Auswertungen' | 'Account Generator' | 'Einstellungen'
 
 type InvoiceDraftLine = InvoiceLineItem & {
   selected: boolean
@@ -1252,6 +1252,7 @@ function App() {
     { label: 'Produkte', icon: Package },
     { label: 'Verkäufe', icon: ShoppingBag },
     { label: 'Auswertungen', icon: ChartNoAxesCombined },
+    { label: 'Account Generator', icon: Sparkles },
   ]
 
   if (authLoading) {
@@ -1384,6 +1385,7 @@ function App() {
           )}
 
           {section === 'Auswertungen' && <section className="panel coming-panel"><div className="coming-icon"><Sparkles size={23}/></div><h2>Auswertungen</h2><p>Hier bauen wir deine Monatsübersichten, Gewinnentwicklung und Plattformvergleiche auf.</p><span className="coming-tag">WIRD ALS NÄCHSTES ERWEITERT</span></section>}
+          {section === 'Account Generator' && <AccountGenerator />}
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>
@@ -1425,6 +1427,64 @@ function App() {
 
 
 function TrendingUpIcon() { return <ChartNoAxesCombined size={19}/> }
+
+function AccountGenerator() {
+  const [values, setValues] = useState({ firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const update = <K extends keyof typeof values>(name: K, value: typeof values[K]) => setValues(current => ({ ...current, [name]: value }))
+
+  async function startRegistration(event: React.FormEvent) {
+    event.preventDefault()
+    setError('')
+    setMessage('')
+    if (values.password.length < 10) { setError('Bitte verwende ein Passwort mit mindestens 10 Zeichen.'); return }
+    if (values.password !== values.passwordConfirmation) { setError('Die beiden Passwörter stimmen nicht überein.'); return }
+    if (!values.consent) { setError('Bitte bestätige, dass du deine eigenen Daten verwendest.'); return }
+
+    // Keep credentials out of localStorage and the cloud. The clipboard intentionally
+    // contains no password, so it can safely help with the manually verified steps.
+    const summary = [
+      `${values.firstName.trim()} ${values.lastName.trim()}`,
+      `${values.street.trim()} ${values.houseNumber.trim()}`,
+      `${values.postalCode.trim()} ${values.city.trim()}`,
+      values.email.trim(),
+    ].join('\n')
+    try { await navigator.clipboard.writeText(summary) } catch { /* Clipboard access is optional. */ }
+    window.open('https://www.otto.de/customer-registration/customerAccount', '_blank', 'noopener,noreferrer')
+    setMessage('OTTO wurde in einem neuen Tab geöffnet. Deine Kontaktangaben wurden ohne Passwort in die Zwischenablage kopiert. Sicherheitsprüfungen und die endgültige Registrierung bestätigst du selbst.')
+  }
+
+  return <section className="account-generator">
+    <div className="page-header account-generator-header"><div><div className="overline">REGISTRIERUNGS-ASSISTENT</div><h1>Account Generator</h1><p>Bereite deine OTTO-Registrierung mit deinen eigenen Angaben vor.</p></div><span className="account-provider">OTTO</span></div>
+    <div className="account-generator-layout">
+      <form className="panel account-generator-form" onSubmit={event => void startRegistration(event)}>
+        <div className="account-form-heading"><div><h2>Deine Angaben</h2><p>Die Daten bleiben in diesem Formular und werden nicht im Reselling Manager gespeichert.</p></div><span><CheckCircle2 size={16}/> Privat</span></div>
+        <div className="form-grid account-form-grid">
+          <label className="field"><span>Vorname *</span><input required autoComplete="given-name" value={values.firstName} onChange={event => update('firstName', event.target.value)} placeholder="Max"/></label>
+          <label className="field"><span>Nachname *</span><input required autoComplete="family-name" value={values.lastName} onChange={event => update('lastName', event.target.value)} placeholder="Mustermann"/></label>
+          <label className="field full"><span>Straße *</span><input required autoComplete="address-line1" value={values.street} onChange={event => update('street', event.target.value)} placeholder="Musterstraße"/></label>
+          <label className="field"><span>Hausnummer *</span><input required autoComplete="address-line2" value={values.houseNumber} onChange={event => update('houseNumber', event.target.value)} placeholder="12a"/></label>
+          <label className="field"><span>Postleitzahl *</span><input required autoComplete="postal-code" value={values.postalCode} onChange={event => update('postalCode', event.target.value)} placeholder="10115"/></label>
+          <label className="field full"><span>Ort *</span><input required autoComplete="address-level2" value={values.city} onChange={event => update('city', event.target.value)} placeholder="Berlin"/></label>
+          <label className="field full"><span>E-Mail-Adresse *</span><input required type="email" autoComplete="email" value={values.email} onChange={event => update('email', event.target.value)} placeholder="du@beispiel.de"/></label>
+          <label className="field"><span>Passwort *</span><input required type="password" minLength={10} autoComplete="new-password" value={values.password} onChange={event => update('password', event.target.value)} placeholder="Mindestens 10 Zeichen"/></label>
+          <label className="field"><span>Passwort wiederholen *</span><input required type="password" minLength={10} autoComplete="new-password" value={values.passwordConfirmation} onChange={event => update('passwordConfirmation', event.target.value)} placeholder="Passwort wiederholen"/></label>
+        </div>
+        <label className="account-consent"><input required type="checkbox" checked={values.consent} onChange={event => update('consent', event.target.checked)}/><span>Ich bestätige, dass ich diesen Account ausschließlich für mich selbst und mit meinen eigenen Daten anlege.</span></label>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        {message && <p className="account-success" role="status">{message}</p>}
+        <button className="button-primary account-start" type="submit">Registrierung vorbereiten <ExternalLink size={15}/></button>
+      </form>
+      <aside className="panel account-generator-info">
+        <div className="account-info-icon"><Sparkles size={22}/></div><h2>So funktioniert es</h2>
+        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>OTTO öffnen</strong><span>Die Registrierungsseite startet in einem neuen Tab; die Kontaktangaben liegen ohne Passwort in deiner Zwischenablage bereit.</span></li><li><strong>Selbst bestätigen</strong><span>Passwort, CAPTCHA, E-Mail- oder SMS-Code und die endgültige Registrierung bleiben bewusst bei dir.</span></li></ol>
+        <div className="account-privacy"><CheckCircle2 size={16}/><span>Keine Passwörter in der Cloud · keine Umgehung von Sicherheitsprüfungen</span></div>
+      </aside>
+    </div>
+  </section>
+}
 
 function Metric({ icon, label, value, detail, tone }: { icon: React.ReactNode; label: string; value: string; detail: string; tone: string }) {
   return <div className="metric-card"><div className="metric-top"><span>{label}</span><div className={`metric-icon ${tone}`}>{icon}</div></div><strong className="metric-value">{value}</strong><span className="metric-detail">{detail}</span></div>

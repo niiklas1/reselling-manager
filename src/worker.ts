@@ -82,7 +82,7 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
     const noSalutation = page.getByLabel(/^keine angabe$/i).first()
     if (await noSalutation.count()) await noSalutation.check().catch(() => undefined)
 
-    for (let step = 0; step < 4; step++) {
+    for (let step = 0; step < 6; step++) {
       await fillIfPresent(page, /vorname/i, registration.firstName)
       await fillIfPresent(page, /nachname/i, registration.lastName)
       await fillIfPresent(page, /^e-mail-adresse$/i, registration.email)
@@ -102,7 +102,7 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
         return { ok: true, message: 'Der OTTO-Account wurde erfolgreich erstellt.' }
       }
 
-      const submit = page.getByRole('button', { name: /^(weiter|registrieren|konto erstellen|account erstellen)$/i }).first()
+      const submit = page.getByRole('button', { name: /weiter|registrier|konto.*(?:anlegen|erstellen)|account.*(?:anlegen|erstellen)/i }).first()
       if (!await submit.count() || !await submit.isVisible().catch(() => false)) break
       await submit.click()
       await page.waitForLoadState('domcontentloaded').catch(() => undefined)

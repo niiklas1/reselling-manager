@@ -1483,7 +1483,7 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
       </form>
       <aside className="panel account-generator-info">
         <div className="account-info-icon"><Sparkles size={22}/></div><h2>So funktioniert es</h2>
-        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>Automatischer Ablauf</strong><span>Ein kurzlebiger Cloudflare-Browser füllt die OTTO-Registrierung aus und übermittelt sie.</span></li><li><strong>Ergebnis erhalten</strong><span>Der Bereich zeigt dir unmittelbar, ob OTTO die Kontoerstellung bestätigt hat.</span></li></ol>
+        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>Automatischer Ablauf</strong><span>Ein kurzlebiger Cloudflare-Browser füllt die OTTO-Registrierung aus und übermittelt sie.</span></li><li><strong>Ergebnis erhalten</strong><span>Der Bereich zeigt dir unmittelbar, ob OTTO die Kontoerstellung bestätigt oder eine E-Mail-Bestätigung anfordert.</span></li></ol>
         <div className="account-privacy"><CheckCircle2 size={16}/><span>Keine Speicherung von Passwörtern oder Registrierungsdaten in Supabase</span></div>
       </aside>
     </div>

@@ -73,8 +73,11 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
     const page = await browser.newPage()
     await page.goto('https://www.otto.de/customer-registration/customerAccount', { waitUntil: 'domcontentloaded' })
 
-    const cookieChoice = page.getByRole('button', { name: /alle akzeptieren|zustimmen|einverstanden/i }).first()
-    if (await cookieChoice.count()) await cookieChoice.click().catch(() => undefined)
+    const cookieChoice = page.getByRole('button', { name: /^(ok|alle akzeptieren|zustimmen|einverstanden|einwilligung ablehnen)$/i }).first()
+    if (await cookieChoice.count()) {
+      await cookieChoice.click().catch(() => undefined)
+      await page.waitForTimeout(300)
+    }
 
     const noSalutation = page.getByLabel(/^keine angabe$/i).first()
     if (await noSalutation.count()) await noSalutation.check().catch(() => undefined)
@@ -103,14 +106,15 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
       if (!await submit.count() || !await submit.isVisible().catch(() => false)) break
       await submit.click()
       await page.waitForLoadState('domcontentloaded').catch(() => undefined)
-      await page.waitForTimeout(500)
+      await page.waitForTimeout(1200)
     }
 
     const text = await page.locator('body').innerText().catch(() => '')
     if (/konto.*erstellt|registrierung.*erfolgreich|willkommen.*otto/i.test(text)) {
       return { ok: true, message: 'Der OTTO-Account wurde erfolgreich erstellt.' }
     }
-    return { ok: false, message: 'OTTO hat die Registrierung nicht abschließend bestätigt. Bitte prüfe die hinterlegten Angaben.' }
+    const validationMessage = text.match(/(Bitte[^.]{0,180}(?:E-Mail|Passwort|Vorname|Nachname|Straße|Hausnummer|Postleitzahl|Ort)[^.]*\.)/i)?.[1]
+    return { ok: false, message: validationMessage || 'OTTO hat die Registrierung nicht abschließend bestätigt. Bitte prüfe die hinterlegten Angaben.' }
   } finally {
     await browser.close()
   }

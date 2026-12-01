@@ -106,14 +106,17 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
       if (!await submit.count() || !await submit.isVisible().catch(() => false)) break
       await submit.click()
       await page.waitForLoadState('domcontentloaded').catch(() => undefined)
-      await page.waitForTimeout(1200)
+      await page.waitForTimeout(2500)
     }
 
     const text = await page.locator('body').innerText().catch(() => '')
     if (/konto.*erstellt|registrierung.*erfolgreich|willkommen.*otto/i.test(text)) {
       return { ok: true, message: 'Der OTTO-Account wurde erfolgreich erstellt.' }
     }
-    const validationMessage = text.match(/(Bitte[^.]{0,180}(?:E-Mail|Passwort|Vorname|Nachname|Straße|Hausnummer|Postleitzahl|Ort)[^.]*\.)/i)?.[1]
+    if (/bestätig(?:e|en|ung).{0,80}e-?mail|e-?mail.{0,80}(?:bestätig|verifiz)|wir haben.{0,80}e-?mail/i.test(text)) {
+      return { ok: true, message: 'OTTO hat die Registrierung angenommen. Bitte bestätige nur noch die E-Mail von OTTO, falls sie angefordert wird.' }
+    }
+    const validationMessage = text.match(/(?:Bitte|Fehler:|Hinweis:)[^.]{0,220}(?:E-Mail|Passwort|Vorname|Nachname|Straße|Hausnummer|Postleitzahl|Ort)[^.]*\.?/i)?.[0]
     return { ok: false, message: validationMessage || 'OTTO hat die Registrierung nicht abschließend bestätigt. Bitte prüfe die hinterlegten Angaben.' }
   } finally {
     await browser.close()

@@ -1454,7 +1454,7 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
       const result = await response.json() as { ok?: boolean; message?: string; error?: string }
       if (!response.ok || !result.ok) throw new Error(result.error || result.message || 'Die Registrierung konnte nicht abgeschlossen werden.')
       setMessage(result.message || 'Der OTTO-Account wurde erfolgreich erstellt.')
-      setValues({ firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
+      setValues({ salutation: '', firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Die Registrierung konnte nicht abgeschlossen werden.')
     } finally { setRunning(false) }

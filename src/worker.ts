@@ -6,6 +6,7 @@ interface Env {
 }
 
 type OttoRegistration = {
+  salutation: 'Frau' | 'Herr'
   firstName: string
   lastName: string
   street: string
@@ -49,8 +50,10 @@ function readRegistration(value: unknown): OttoRegistration | null {
   const input = value as Record<string, unknown>
   const fields = ['firstName', 'lastName', 'street', 'houseNumber', 'postalCode', 'city', 'email', 'password', 'passwordConfirmation'] as const
   if (fields.some(field => typeof input[field] !== 'string' || !input[field].trim() || input[field].trim().length > 254)) return null
-  const registration = Object.fromEntries(fields.map(field => [field, String(input[field]).trim()])) as Omit<OttoRegistration, 'consent'>
-  return { ...registration, consent: input.consent === true }
+  const salutation = input.salutation === 'Frau' || input.salutation === 'Herr' ? input.salutation : null
+  if (!salutation) return null
+  const registration = Object.fromEntries(fields.map(field => [field, String(input[field]).trim()])) as Omit<OttoRegistration, 'consent' | 'salutation'>
+  return { ...registration, salutation, consent: input.consent === true }
 }
 
 async function requireUser(request: Request): Promise<boolean> {
@@ -79,8 +82,8 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
       await page.waitForTimeout(300)
     }
 
-    const noSalutation = page.getByLabel(/^keine angabe$/i).first()
-    if (await noSalutation.count()) await noSalutation.check().catch(() => undefined)
+    const salutation = page.getByLabel(registration.salutation, { exact: true }).first()
+    if (await salutation.count()) await salutation.check().catch(() => undefined)
 
     for (let step = 0; step < 6; step++) {
       await fillIfPresent(page, /vorname/i, registration.firstName)

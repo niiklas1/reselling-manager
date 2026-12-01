@@ -1429,7 +1429,7 @@ function App() {
 function TrendingUpIcon() { return <ChartNoAxesCombined size={19}/> }
 
 function AccountGenerator({ accessToken }: { accessToken: string }) {
-  const [values, setValues] = useState({ firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
+  const [values, setValues] = useState({ salutation: '', firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
@@ -1466,6 +1466,7 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
       <form className="panel account-generator-form" onSubmit={event => void startRegistration(event)}>
         <div className="account-form-heading"><div><h2>Deine Angaben</h2><p>Die Daten bleiben in diesem Formular und werden nicht im Reselling Manager gespeichert.</p></div><span><CheckCircle2 size={16}/> Privat</span></div>
         <div className="form-grid account-form-grid">
+          <label className="field full"><span>Anrede *</span><select required value={values.salutation} onChange={event => update('salutation', event.target.value)}><option value="">Bitte wählen</option><option value="Frau">Frau</option><option value="Herr">Herr</option></select></label>
           <label className="field"><span>Vorname *</span><input required autoComplete="given-name" value={values.firstName} onChange={event => update('firstName', event.target.value)} placeholder="Max"/></label>
           <label className="field"><span>Nachname *</span><input required autoComplete="family-name" value={values.lastName} onChange={event => update('lastName', event.target.value)} placeholder="Mustermann"/></label>
           <label className="field full"><span>Straße *</span><input required autoComplete="address-line1" value={values.street} onChange={event => update('street', event.target.value)} placeholder="Musterstraße"/></label>

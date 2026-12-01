@@ -1479,7 +1479,7 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
         <label className="account-consent"><input required type="checkbox" checked={values.consent} onChange={event => update('consent', event.target.checked)}/><span>Ich bestätige, dass ich diesen Account ausschließlich für mich selbst und mit meinen eigenen Daten anlege.</span></label>
         {error && <p className="inline-error" role="alert">{error}</p>}
         {message && <p className="account-success" role="status">{message}</p>}
-        <button className="button-primary account-start" type="submit" disabled={running}>{running ? 'Account wird erstellt …' : 'Account automatisch erstellen'} <ExternalLink size={15}/></button>
+        <button className="button-primary account-start" type="submit" disabled={running}>{running ? 'Account wird erstellt …' : 'Account automatisch erstellen ✦'} <ExternalLink size={15}/></button>
       </form>
       <aside className="panel account-generator-info">
         <div className="account-info-icon"><Sparkles size={22}/></div><h2>So funktioniert es</h2>

@@ -87,7 +87,18 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
   const browser = await launch(env.BROWSER)
   try {
     const page = await browser.newPage()
-    await page.goto('https://www.otto.de/customer-registration/customerAccount', { waitUntil: 'domcontentloaded' })
+    const registrationUrl = 'https://www.otto.de/customer-registration/customerAccount'
+    let formReady = false
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page.goto(registrationUrl, { waitUntil: 'domcontentloaded' }).catch(() => undefined)
+      const firstName = page.getByLabel(/vorname/i).first()
+      await firstName.waitFor({ state: 'visible', timeout: 12000 }).then(() => { formReady = true }).catch(() => undefined)
+      if (formReady) break
+      await page.waitForTimeout(1000)
+    }
+    if (!formReady) {
+      return { ok: false, message: 'Die OTTO-Registrierungsseite wurde im Hintergrundbrowser nicht geladen. Bitte versuche es später erneut.' }
+    }
 
     const cookieChoice = page.getByRole('button', { name: /^(ok|alle akzeptieren|zustimmen|einverstanden|einwilligung ablehnen)$/i }).first()
     if (await cookieChoice.count()) {

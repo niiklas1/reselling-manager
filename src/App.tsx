@@ -1436,28 +1436,47 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
 
   const update = <K extends keyof typeof values>(name: K, value: typeof values[K]) => setValues(current => ({ ...current, [name]: value }))
 
-  async function startRegistration(event: React.FormEvent) {
+  useEffect(() => {
+    const receiveExtensionResult = (event: MessageEvent) => {
+      if (event.source !== window || event.origin !== window.location.origin || event.data?.source !== 'reselling-manager-otto-extension') return
+      if (event.data.type === 'otto-registration:started') return
+      if (event.data.type === 'otto-registration:success') {
+        setMessage(event.data.message || 'Der OTTO-Account wurde erfolgreich erstellt.')
+        setValues({ salutation: '', firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
+        setRunning(false)
+      }
+      if (event.data.type === 'otto-registration:error') {
+        setError(event.data.message || 'Die OTTO-Registrierung konnte nicht abgeschlossen werden.')
+        setRunning(false)
+      }
+    }
+    window.addEventListener('message', receiveExtensionResult)
+    return () => window.removeEventListener('message', receiveExtensionResult)
+  }, [])
+
+  function startRegistration(event: React.FormEvent) {
     event.preventDefault()
     setError('')
     setMessage('')
+    if (!values.salutation) { setError('Bitte wähle Frau oder Herr.'); return }
     if (values.password.length < 10) { setError('Bitte verwende ein Passwort mit mindestens 10 Zeichen.'); return }
     if (values.password !== values.passwordConfirmation) { setError('Die beiden Passwörter stimmen nicht überein.'); return }
     if (!values.consent) { setError('Bitte bestätige, dass du deine eigenen Daten verwendest.'); return }
 
+    let extensionAcknowledged = false
+    const acknowledge = (message: MessageEvent) => {
+      if (message.source === window && message.origin === window.location.origin && message.data?.source === 'reselling-manager-otto-extension' && message.data?.type === 'otto-registration:started') extensionAcknowledged = true
+    }
+    window.addEventListener('message', acknowledge)
     setRunning(true)
-    try {
-      const response = await fetch('/api/otto/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + accessToken },
-        body: JSON.stringify(values),
-      })
-      const result = await response.json() as { ok?: boolean; message?: string; error?: string }
-      if (!response.ok || !result.ok) throw new Error(result.error || result.message || 'Die Registrierung konnte nicht abgeschlossen werden.')
-      setMessage(result.message || 'Der OTTO-Account wurde erfolgreich erstellt.')
-      setValues({ salutation: '', firstName: '', lastName: '', street: '', houseNumber: '', postalCode: '', city: '', email: '', password: '', passwordConfirmation: '', consent: false })
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Die Registrierung konnte nicht abgeschlossen werden.')
-    } finally { setRunning(false) }
+    window.postMessage({ source: 'reselling-manager', type: 'otto-registration:start', registration: values }, window.location.origin)
+    window.setTimeout(() => {
+      window.removeEventListener('message', acknowledge)
+      if (!extensionAcknowledged) {
+        setRunning(false)
+        setError('Die OTTO-Chrome-Erweiterung wurde nicht gefunden. Bitte installiere sie und lade diese Seite neu.')
+      }
+    }, 1800)
   }
 
   return <section className="account-generator">
@@ -1484,7 +1503,7 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
       </form>
       <aside className="panel account-generator-info">
         <div className="account-info-icon"><Sparkles size={22}/></div><h2>So funktioniert es</h2>
-        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>Automatischer Ablauf</strong><span>Ein kurzlebiger Cloudflare-Browser füllt die OTTO-Registrierung aus und übermittelt sie.</span></li><li><strong>Ergebnis erhalten</strong><span>Der Bereich zeigt dir unmittelbar, ob OTTO die Kontoerstellung bestätigt oder eine E-Mail-Bestätigung anfordert.</span></li></ol>
+        <ol><li><strong>Angaben prüfen</strong><span>Du kontrollierst Name, Adresse und E-Mail vor dem Start.</span></li><li><strong>Automatischer Ablauf</strong><span>Die installierte Chrome-Erweiterung füllt die OTTO-Registrierung in deinem eigenen Browser aus und übermittelt sie.</span></li><li><strong>Ergebnis erhalten</strong><span>Der Bereich zeigt dir unmittelbar, ob OTTO die Kontoerstellung bestätigt oder eine E-Mail-Bestätigung anfordert.</span></li></ol>
         <div className="account-privacy"><CheckCircle2 size={16}/><span>Keine Speicherung von Passwörtern oder Registrierungsdaten in Supabase</span></div>
       </aside>
     </div>

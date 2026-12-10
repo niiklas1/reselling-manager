@@ -72,11 +72,15 @@ async function fillIfPresent(page: Page, label: RegExp, value: string) {
 
 async function describeOttoState(page: Page): Promise<string> {
   const title = await page.title().catch(() => 'unbekannt')
+  const url = page.url()
+  const rawText = await page.locator('body').innerText().catch(() => '')
+  const pageText = rawText.replace(/\S+@\S+/g, '[E-Mail ausgeblendet]').replace(/\s+/g, ' ').trim().slice(0, 260)
   const buttons = await page.getByRole('button').allTextContents().catch(() => [] as string[])
   const visibleButtons = buttons.map(value => value.replace(/\s+/g, ' ').trim()).filter(Boolean).filter(value => !/passwort anzeigen/i.test(value)).slice(0, 5)
-  return visibleButtons.length
-    ? 'OTTO blieb auf „' + title + '“. Sichtbare Aktionen: ' + visibleButtons.join(', ') + '.'
-    : 'OTTO blieb auf „' + title + '“.'
+  const location = url ? ' Adresse: ' + url + '.' : ''
+  const details = pageText ? ' Seitentext: ' + pageText + '.' : ''
+  const actions = visibleButtons.length ? ' Sichtbare Aktionen: ' + visibleButtons.join(', ') + '.' : ''
+  return 'OTTO blieb auf „' + (title || 'ohne Seitentitel') + '“.' + location + details + actions
 }
 
 async function completeOttoRegistration(env: Env, registration: OttoRegistration) {

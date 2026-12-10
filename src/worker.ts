@@ -70,6 +70,15 @@ async function fillIfPresent(page: Page, label: RegExp, value: string) {
   if (await field.count() && await field.isVisible().catch(() => false)) await field.fill(value)
 }
 
+async function describeOttoState(page: Page): Promise<string> {
+  const title = await page.title().catch(() => 'unbekannt')
+  const buttons = await page.getByRole('button').allTextContents().catch(() => [] as string[])
+  const visibleButtons = buttons.map(value => value.replace(/\s+/g, ' ').trim()).filter(Boolean).filter(value => !/passwort anzeigen/i.test(value)).slice(0, 5)
+  return visibleButtons.length
+    ? 'OTTO blieb auf „' + title + '“. Sichtbare Aktionen: ' + visibleButtons.join(', ') + '.'
+    : 'OTTO blieb auf „' + title + '“.'
+}
+
 async function completeOttoRegistration(env: Env, registration: OttoRegistration) {
   const browser = await launch(env.BROWSER)
   try {
@@ -120,7 +129,7 @@ async function completeOttoRegistration(env: Env, registration: OttoRegistration
       return { ok: true, message: 'OTTO hat die Registrierung angenommen. Bitte bestätige nur noch die E-Mail von OTTO, falls sie angefordert wird.' }
     }
     const validationMessage = text.match(/(?:Bitte|Fehler:|Hinweis:)[^.]{0,220}(?:E-Mail|Passwort|Vorname|Nachname|Straße|Hausnummer|Postleitzahl|Ort)[^.]*\.?/i)?.[0]
-    return { ok: false, message: validationMessage || 'OTTO hat die Registrierung nicht abschließend bestätigt. Bitte prüfe die hinterlegten Angaben.' }
+    return { ok: false, message: validationMessage || (await describeOttoState(page)) }
   } finally {
     await browser.close()
   }

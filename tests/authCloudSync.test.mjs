@@ -122,3 +122,59 @@ test('common touch controls have a minimum 44px tap height', () => {
   assert.match(css, /\.button-primary[\s\S]*?min-height:\s*44px/)
   assert.match(css, /\.field input,\.field select\{min-height:44px\}/)
 })
+
+
+test('premium micro-interactions are wired to real inventory and form actions', () => {
+  const app = read('src/App.tsx')
+  const motion = read('src/motion.css')
+  const entry = read('src/main.tsx')
+
+  assert.match(entry, /motion\\.css/)
+  assert.match(app, /onPointerMove=\\{handleProductCardPointerMove\\}/)
+  assert.match(app, /className=\\"favorite-button is-liked\\"/)
+  assert.match(app, /showToast\\('Verkauf gespeichert'/)
+  assert.match(app, /className=\\"motion-toast/)
+  assert.match(app, /className=\\"motion-checkbox invoice-select-check\\"/)
+  assert.match(app, /className=\\"search-clear\\"/)
+  assert.match(app, /className=\\"workspace-loading\\"/)
+  assert.match(app, /sync-state-label is-shimmering/)
+  assert.match(motion, /@keyframes micro-number-pop/)
+  assert.match(motion, /@keyframes micro-error-shake/)
+  assert.match(motion, /@keyframes micro-organic-shimmer/)
+  assert.match(motion, /prefers-reduced-motion:\\s*reduce/)
+})
+
+test('favorite products are scoped to the signed-in user and remain optional local preferences', () => {
+  const app = read('src/App.tsx')
+  assert.match(app, /FAVORITES_STORAGE_KEY/)
+  assert.match(app, /favoriteProductsByUser\\[userId\\]/)
+  assert.match(app, /aria-pressed=\\{isFavorite\\}/)
+})
+
+
+test('premium micro-interactions are wired to real inventory and form actions', () => {
+  const app = read('src/App.tsx')
+  const motion = read('src/motion.css')
+  const entry = read('src/main.tsx')
+
+  assert.match(entry, /motion\\.css/)
+  assert.match(app, /onPointerMove=\\{handleProductCardPointerMove\\}/)
+  assert.match(app, /favorite-button is-liked/)
+  assert.match(app, /showToast\\('Verkauf gespeichert'/)
+  assert.match(app, /motion-toast/)
+  assert.match(app, /motion-checkbox invoice-select-check/)
+  assert.match(app, /search-clear/)
+  assert.match(app, /workspace-loading/)
+  assert.match(app, /sync-state-label is-shimmering/)
+  assert.match(motion, /@keyframes micro-number-pop/)
+  assert.match(motion, /@keyframes micro-error-shake/)
+  assert.match(motion, /@keyframes micro-organic-shimmer/)
+  assert.match(motion, /prefers-reduced-motion:\\s*reduce/)
+})
+
+test('favorite products are scoped to the signed-in user and remain optional local preferences', () => {
+  const app = read('src/App.tsx')
+  assert.match(app, /FAVORITES_STORAGE_KEY/)
+  assert.match(app, /favoriteProductsByUser\\[userId\\]/)
+  assert.match(app, /aria-pressed=\\{isFavorite\\}/)
+})

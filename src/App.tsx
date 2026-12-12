@@ -3,8 +3,8 @@ import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './components/AuthScreen'
 import { supabase, CLOUD_RECEIPT_PREFIX, uploadCloudReceipt, downloadCloudReceipt, deleteCloudReceipt } from './lib/supabase'
 import {
-  ArrowDownToLine, ArrowUpRight, Box, ChartNoAxesCombined, ChevronDown,
-  CircleHelp, LayoutDashboard, Menu, Package, Plus, Search, Settings,
+  AlertCircle, ArrowDownToLine, ArrowUpRight, Box, ChartNoAxesCombined, ChevronDown,
+  CircleHelp, Heart, LayoutDashboard, Menu, Package, Plus, Search, Settings,
   ShoppingBag, SlidersHorizontal, Sparkles, Wallet, X, Trash2, Pencil,
   CalendarDays, Tag, Truck, CheckCircle2, LoaderCircle, DollarSign,
   Camera, FileText, FileUp, ImagePlus, Moon, Sun, ExternalLink, RefreshCw, HardDrive, LogOut
@@ -49,6 +49,7 @@ type InvoiceDraftLine = InvoiceLineItem & {
 }
 
 const PRODUCTS_STORAGE_KEY = 'reselling-products'
+const FAVORITES_STORAGE_KEY = 'reselling-manager-favorites'
 const RECEIPTS_DB_NAME = 'reselling-manager-local'
 const RECEIPTS_STORE = 'receipts'
 
@@ -549,11 +550,38 @@ function App() {
   const [backupMessage, setBackupMessage] = useState('')
   const backupInput = useRef<HTMLInputElement>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
+  const [toastMessage, setToastMessage] = useState<{id:number;title:string;description:string;variant:'success'|'error'|'info'} | null>(null)
+  const toastTimerRef = useRef<number | null>(null)
+  const toastIdRef = useRef(0)
+  const searchClearTimerRef = useRef<number | null>(null)
+  const [searchClearing, setSearchClearing] = useState(false)
+  const [favoriteProductsByUser, setFavoriteProductsByUser] = useState<Record<string,string[]>>(() => {
+    if (typeof window === 'undefined') return {}
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(FAVORITES_STORAGE_KEY) || '{}') as unknown
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+      const result: Record<string,string[]> = {}
+      for (const [key, value] of Object.entries(parsed)) {
+        if (Array.isArray(value)) result[key] = value.filter((id): id is string => typeof id === 'string')
+      }
+      return result
+    } catch { return {} }
+  })
 
   activeCurrency = currency
   activeExchangeRates = exchangeRates.rates
 
   const userId = authSession?.user.id || null
+  const favoriteIds = useMemo(() => new Set(userId ? favoriteProductsByUser[userId] || [] : []), [favoriteProductsByUser, userId])
+
+  useEffect(() => {
+    try { window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoriteProductsByUser)) } catch { /* local preferences remain optional */ }
+  }, [favoriteProductsByUser])
+
+  useEffect(() => () => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    if (searchClearTimerRef.current !== null) window.clearTimeout(searchClearTimerRef.current)
+  }, [])
 
   async function refreshExchangeRates() {
     setExchangeRatesLoading(true)
@@ -1123,7 +1151,9 @@ function App() {
         .filter(path => !nextReceiptPaths.has(path))
       await Promise.all(obsoleteReceiptPaths.map(path => deleteProductReceipt(path).catch(() => undefined)))
       setCloudSyncState('synced')
-      setBackupMessage('Backup erfolgreich zusammengeführt: ' + finalProducts.length + ' Produkte importiert, ' + mergedProducts.length + ' Produkte insgesamt im Konto. ' + Object.keys(newPaths).length + ' Originalbelege wurden übertragen.')
+      const restoreMessage = 'Backup erfolgreich zusammengeführt: ' + finalProducts.length + ' Produkte importiert, ' + mergedProducts.length + ' Produkte insgesamt im Konto. ' + Object.keys(newPaths).length + ' Originalbelege wurden übertragen.'
+      setBackupMessage(restoreMessage)
+      showToast('Backup wiederhergestellt', finalProducts.length + ' Produkte wurden importiert.')
     } catch (error) {
       let rollbackFailed = false
       if (!restoreCommitted && restoreDatabaseStarted && userId) {
@@ -1156,7 +1186,9 @@ function App() {
       }
       if (!restoreCommitted) await Promise.all(createdPaths.map(path => deleteProductReceipt(path).catch(() => undefined)))
       const detail = error instanceof Error ? error.message : 'Backup konnte nicht wiederhergestellt werden.'
-      setBackupMessage(rollbackFailed ? detail + ' Zusätzlich konnte die vorherige Cloud-Version nicht vollständig automatisch wiederhergestellt werden. Bitte prüfe deine Daten, bevor du erneut importierst.' : detail)
+      const restoreError = rollbackFailed ? detail + ' Zusätzlich konnte die vorherige Cloud-Version nicht vollständig automatisch wiederhergestellt werden. Bitte prüfe deine Daten, bevor du erneut importierst.' : detail
+      setBackupMessage(restoreError)
+      showToast('Backup-Wiederherstellung fehlgeschlagen', restoreError, 'error')
     } finally {
       setBackupBusy(false)
       if (backupInput.current) backupInput.current.value = ''
@@ -1169,6 +1201,43 @@ function App() {
   const totalProfit = sold.reduce((sum, p) => sum + profit(p), 0)
   const investment = stock.reduce((sum, p) => sum + p.purchasePrice, 0)
   const stockUnits = stock.reduce((sum, p) => sum + (p.quantity || 1), 0)
+
+  function showToast(title: string, description = '', variant: 'success'|'error'|'info' = 'success') {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastIdRef.current += 1
+    setToastMessage({ id: toastIdRef.current, title, description, variant })
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null)
+      toastTimerRef.current = null
+    }, 4200)
+  }
+
+  function dismissToast() {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = null
+    setToastMessage(null)
+  }
+
+  function toggleFavorite(product: Product) {
+    if (!userId) return
+    const wasFavorite = (favoriteProductsByUser[userId] || []).includes(product.id)
+    setFavoriteProductsByUser(current => {
+      const ids = current[userId] || []
+      return { ...current, [userId]: wasFavorite ? ids.filter(id => id !== product.id) : [...ids, product.id] }
+    })
+    showToast(wasFavorite ? 'Aus Merkliste entfernt' : 'Zur Merkliste hinzugefügt', product.name, wasFavorite ? 'info' : 'success')
+  }
+
+  function clearSearch() {
+    if (!search) return
+    if (searchClearTimerRef.current !== null) window.clearTimeout(searchClearTimerRef.current)
+    setSearchClearing(true)
+    searchClearTimerRef.current = window.setTimeout(() => {
+      setSearch('')
+      setSearchClearing(false)
+      searchClearTimerRef.current = null
+    }, 220)
+  }
 
   const visibleProducts = useMemo(() => products.filter(p => {
     const matchesSearch = [p.name, p.category, p.platform].join(' ').toLowerCase().includes(search.toLowerCase())
@@ -1194,7 +1263,9 @@ function App() {
         batch = batch.map(product => ({ ...product, imageUrl: photoUrlData.publicUrl, imageAttribution: 'Eigenes Foto', imageLicense: '' }))
       }
     } catch (error) {
-      setDataError(error instanceof Error ? error.message : 'Der Beleg oder das Produktfoto konnte nicht in der Cloud gespeichert werden.')
+      const message = error instanceof Error ? error.message : 'Der Beleg oder das Produktfoto konnte nicht in der Cloud gespeichert werden.'
+      setDataError(message)
+      showToast('Speichern fehlgeschlagen', message, 'error')
       return false
     }
 
@@ -1205,6 +1276,7 @@ function App() {
 
     setShowForm(false)
     setEditing(null)
+    showToast(editing ? 'Produkt aktualisiert' : savedRows.length === 1 ? 'Produkt hinzugefügt' : savedRows.length + ' Produkte hinzugefügt', editing ? 'Deine Änderungen wurden übernommen.' : 'Dein Bestand wurde aktualisiert.')
     return true
   }
 
@@ -1214,34 +1286,40 @@ function App() {
     setProducts(current => current.map(item => item.id === selling.id
       ? { ...item, ...values, status: 'Verkauft' as Status }
       : item))
+    showToast('Verkauf gespeichert', selling.name + ' ist jetzt in deiner Verkaufshistorie.')
     setSelling(null)
   }
   async function deleteProduct(id: string) {
     if (!window.confirm('Möchtest du dieses Produkt wirklich löschen?')) return
+    const deletedProduct = products.find(product => product.id === id)
     setProducts(current => current.filter(p => p.id !== id))
+    showToast('Produkt gelöscht', deletedProduct?.name || 'Der Eintrag wurde entfernt.', 'info')
   }
   function openNew() { setEditing(null); setShowForm(true) }
   async function createFolder() {
     const name = window.prompt('Name des neuen Ordners?')?.trim()
     if (!name || folders.some(f => f.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return
     const { data, error } = await supabase.from('product_folders').insert({ user_id:userId, name }).select('id,name').single()
-    if (error) { setDataError('Ordner konnte nicht erstellt werden: '+error.message); return }
+    if (error) { setDataError('Ordner konnte nicht erstellt werden: '+error.message); showToast('Ordner nicht erstellt', error.message, 'error'); return }
     setFolders(current => [...current, data].sort((a,b)=>a.name.localeCompare(b.name,'de')))
+    showToast('Ordner erstellt', data.name)
   }
   async function renameFolder(folder:{id:string;name:string}) {
     const name = window.prompt('Neuer Ordnername:', folder.name)?.trim()
     if (!name || name===folder.name || folders.some(f=>f.id!==folder.id&&f.name.toLocaleLowerCase()===name.toLocaleLowerCase())) return
     const { error } = await supabase.from('product_folders').update({name}).eq('id',folder.id).eq('user_id',userId)
-    if (error) { setDataError('Ordner konnte nicht umbenannt werden: '+error.message); return }
+    if (error) { setDataError('Ordner konnte nicht umbenannt werden: '+error.message); showToast('Umbenennen fehlgeschlagen', error.message, 'error'); return }
     setFolders(current=>current.map(f=>f.id===folder.id?{...f,name}:f))
+    showToast('Ordner umbenannt', name)
     setProducts(current=>current.map(p=>p.category===folder.name?{...p,category:name}:p))
     if(activeFolder===folder.name)setActiveFolder(name)
   }
   async function deleteFolder(folder:{id:string;name:string}) {
     if (!window.confirm('Ordner „'+folder.name+'“ löschen? Die Produkte werden nach „Unsortiert“ verschoben.')) return
     const { error } = await supabase.from('product_folders').delete().eq('id',folder.id).eq('user_id',userId)
-    if (error) { setDataError('Ordner konnte nicht gelöscht werden: '+error.message); return }
+    if (error) { setDataError('Ordner konnte nicht gelöscht werden: '+error.message); showToast('Ordner nicht gelöscht', error.message, 'error'); return }
     setFolders(current=>current.filter(f=>f.id!==folder.id))
+    showToast('Ordner gelöscht', folder.name + ' wurde entfernt.', 'info')
     setProducts(current=>current.map(p=>p.category===folder.name?{...p,category:'Unsortiert'}:p))
     if(activeFolder===folder.name)setActiveFolder(null)
   }
@@ -1262,14 +1340,36 @@ function App() {
     return <AuthScreen busy={authBusy} error={authError} onGoogleSignIn={() => void signInWithGoogle()}/>
   }
   if (!cloudReady) {
-    return <main className="auth-screen"><section className="auth-card auth-loading-card">
-      {cloudLoadingError ? <><h1>Cloud-Daten konnten nicht geladen werden.</h1><p className="auth-description">{cloudLoadingError}</p><button className="auth-google-button" onClick={() => setCloudLoadRetry(value => value + 1)}>Erneut versuchen</button><button className="auth-secondary-button" onClick={() => void signOut()}>Abmelden</button></> : <><LoaderCircle size={28} className="spin"/><p>Dein persönlicher Workspace wird geladen …</p></>}
-    </section></main>
+    if (cloudLoadingError) {
+      return <main className="auth-screen"><section className="auth-card auth-loading-card">
+        <h1>Cloud-Daten konnten nicht geladen werden.</h1>
+        <p className="auth-description">{cloudLoadingError}</p>
+        <button className="auth-google-button" onClick={() => setCloudLoadRetry(value => value + 1)}>Erneut versuchen</button>
+        <button className="auth-secondary-button" onClick={() => void signOut()}>Abmelden</button>
+      </section></main>
+    }
+    return <main className="workspace-loading" aria-busy="true" aria-label="Workspace wird geladen">
+      <div className="workspace-skeleton-shell">
+        <aside className="workspace-skeleton-sidebar">
+          <div className="skeleton-brand"><span className="skeleton-block skeleton-brand-mark"/><span className="skeleton-block skeleton-brand-name"/></div>
+          <span className="skeleton-block skeleton-caption"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-sidebar-account"/>
+        </aside>
+        <section className="workspace-skeleton-content">
+          <div className="skeleton-topbar"><span className="skeleton-block skeleton-topbar-line"/><span className="skeleton-block skeleton-topbar-avatar"/></div>
+          <div className="skeleton-page">
+            <div className="skeleton-heading"><span className="skeleton-block skeleton-title"/><span className="skeleton-block skeleton-subtitle"/></div>
+            <div className="skeleton-metrics">{Array.from({length:4},(_,index)=><span className="skeleton-block skeleton-metric" key={index}/>)}</div>
+            <div className="skeleton-panels"><span className="skeleton-block skeleton-panel-large"/><span className="skeleton-block skeleton-panel-small"/></div>
+            <div className="skeleton-loading-label"><span className="organic-loader-dot"/><span className="shimmer-label">Dein persönlicher Workspace wird geladen …</span></div>
+          </div>
+        </section>
+      </div>
+    </main>
   }
 
   return (
     <div className="app-shell">
-      <aside className={mobileNav ? 'sidebar sidebar-open' : 'sidebar'}>
+      <aside id="app-sidebar" className={mobileNav ? 'sidebar sidebar-open' : 'sidebar'}>
         <div className="brand"><div className="brand-symbol">r.</div><span>resell<span className="brand-muted">manager</span></span><button className="mobile-close" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
         <div className="nav-caption">MENÜ</div>
         <nav className="navigation">
@@ -1328,9 +1428,12 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <button className="mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button>
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{section}</strong></div>
-          <div className="topbar-right"><span className={`local-status sync-${cloudSyncState}`} role="status" aria-live="polite" title={cloudSyncError || (cloudSyncState === 'saving' ? 'Änderungen werden gespeichert' : cloudSyncState === 'error' ? 'Die letzte Synchronisierung ist fehlgeschlagen' : 'Deine Daten sind in der Cloud gespeichert')}><i aria-hidden="true"/>{cloudSyncState === 'saving' ? 'Synchronisiere …' : cloudSyncState === 'error' ? 'Sync-Fehler' : cloudSyncState === 'idle' ? 'Cloud verbunden' : 'Cloud aktuell'}</span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
+          <button className={mobileNav ? 'mobile-menu is-open' : 'mobile-menu'} onClick={() => setMobileNav(value => !value)} aria-label={mobileNav ? 'Menü schließen' : 'Menü öffnen'} aria-expanded={mobileNav} aria-controls="app-sidebar">{mobileNav ? <X size={19}/> : <Menu size={20}/>}</button>
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong className="motion-text-swap" key={section}>{section}</strong></div>
+          <div className="topbar-right"><span className={`local-status sync-${cloudSyncState}`} role="status" aria-live="polite" title={cloudSyncError || (cloudSyncState === 'saving' ? 'Änderungen werden gespeichert' : cloudSyncState === 'error' ? 'Die letzte Synchronisierung ist fehlgeschlagen' : 'Deine Daten sind in der Cloud gespeichert')}>
+            <span className="sync-status-icon" key={`sync-icon-${cloudSyncState}`} aria-hidden="true">{cloudSyncState === 'saving' ? <LoaderCircle size={13} className="spin"/> : cloudSyncState === 'error' ? <AlertCircle size={13}/> : <CheckCircle2 size={13}/>}</span>
+            <span className={cloudSyncState === 'saving' ? 'sync-state-label is-shimmering' : 'sync-state-label'} key={`sync-text-${cloudSyncState}`}>{cloudSyncState === 'saving' ? 'Synchronisiere …' : cloudSyncState === 'error' ? 'Sync-Fehler' : cloudSyncState === 'idle' ? 'Cloud verbunden' : 'Cloud aktuell'}</span>
+          </span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
         </header>
 
         <div className="page-wrap">
@@ -1338,7 +1441,7 @@ function App() {
           {cloudSyncError && <div className="app-alert error" role="alert">Cloud-Synchronisierung fehlgeschlagen: {cloudSyncError} <button type="button" onClick={() => { setCloudSyncError(''); setCloudSyncRetry(value => value + 1) }}>Erneut versuchen</button></div>}
           {section === 'Übersicht' && (
             <>
-              <div className="page-header"><div><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="metric-grid">
                 <Metric icon={<Wallet size={19}/>} label="Gesamtgewinn" value={money(totalProfit)} detail="Aus abgeschlossenen Verkäufen" tone="violet"/>
                 <Metric icon={<ArrowDownToLine size={19}/>} label="Umsatz" value={money(revenue)} detail="Erzielter Verkaufserlös" tone="blue"/>
@@ -1348,20 +1451,20 @@ function App() {
               <div className="dashboard-grid">
                 <section className="panel performance-panel">
                   <div className="panel-title-row"><div><h2>Deine Performance</h2><p>Umsatz und Gewinn aus deinen Verkäufen</p></div><span className="range-label">GESAMTZEITRAUM</span></div>
-                  {sold.length === 0 ? <EmptyState icon={<ChartNoAxesCombined size={22}/>} title="Noch keine Verkaufsdaten" text="Jedes einzelne Exemplar kann separat verkauft werden. Die Übersicht zeigt deine gesamten Kennzahlen."/> : <div className="performance-numbers"><div><span>Umsatz</span><strong>{money(revenue)}</strong></div><div><span>Gewinn</span><strong className={totalProfit >= 0 ? 'positive' : 'negative'}>{money(totalProfit)}</strong></div><div><span>Ø Gewinn / Verkauf</span><strong>{money(totalProfit / sold.length)}</strong></div></div>}
+                  {sold.length === 0 ? <EmptyState icon={<ChartNoAxesCombined size={22}/>} title="Noch keine Verkaufsdaten" text="Jedes einzelne Exemplar kann separat verkauft werden. Die Übersicht zeigt deine gesamten Kennzahlen."/> : <div className="performance-numbers"><div><span>Umsatz</span><strong className="number-pop" key={money(revenue)}>{money(revenue)}</strong></div><div><span>Gewinn</span><strong className={totalProfit >= 0 ? 'positive number-pop' : 'negative number-pop'} key={money(totalProfit)}>{money(totalProfit)}</strong></div><div><span>Ø Gewinn / Verkauf</span><strong className="number-pop" key={money(totalProfit / sold.length)}>{money(totalProfit / sold.length)}</strong></div></div>}
                   <div className="panel-divider"/><div className="mini-legend"><span><i className="legend-blue"/> Umsatz</span><span><i className="legend-violet"/> Gewinn</span></div>
                 </section>
                 <section className="panel quick-panel"><div className="panel-title-row"><div><h2>Schnellübersicht</h2><p>Deine offenen Bestände</p></div><Box size={18} className="muted-icon"/></div><div className="quick-row"><span>Stück auf Lager</span><strong>{stockUnits}</strong></div><div className="quick-row"><span>Verkaufte Produkte</span><strong>{sold.length}</strong></div><div className="quick-row"><span>Investiertes Kapital</span><strong>{money(investment)}</strong></div><button className="subtle-button" onClick={() => setSection('Produkte')}>Bestand ansehen <ArrowUpRight size={15}/></button></section>
               </div>
               <section className="panel recent-panel"><div className="panel-title-row"><div><h2>Zuletzt hinzugefügt</h2><p>Deine neuesten Produkte</p></div><button className="text-action" onClick={() => setSection('Produkte')}>Alle Produkte ansehen <ArrowUpRight size={14}/></button></div>
-                {products.length === 0 ? <EmptyState icon={<Package size={22}/>} title="Dein Reselling startet hier" text="Lege dein erstes Produkt an und behalte Einkauf, Verkauf und Gewinn im Blick." action={<button className="button-secondary" onClick={openNew}><Plus size={15}/> Erstes Produkt anlegen</button>}/> : <ProductTable products={products.slice(0, 5)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/>}
+                {products.length === 0 ? <EmptyState icon={<Package size={22}/>} title="Dein Reselling startet hier" text="Lege dein erstes Produkt an und behalte Einkauf, Verkauf und Gewinn im Blick." action={<button className="button-secondary" onClick={openNew}><Plus size={15}/> Erstes Produkt anlegen</button>}/> : <ProductTable products={products.slice(0, 5)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct} favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}/>}
               </section>
             </>
           )}
 
           {section === 'Produkte' && (
             <>
-              <div className="page-header"><div><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="panel inventory-panel">
                 {!activeFolder ? <>
                   <div className="folder-toolbar"><div><h2>Deine Ordner</h2><p>Produkte nach deinen eigenen Kategorien organisiert.</p></div><button className="button-primary" onClick={createFolder}><Plus size={16}/> Ordner erstellen</button></div>
@@ -1369,8 +1472,8 @@ function App() {
                   {folders.length===0&&<EmptyState icon={<Package size={22}/>} title="Noch keine Ordner" text="Erstelle deinen ersten Ordner, um dein Inventar übersichtlich zu organisieren."/>}
                 </> : <>
                   <div className="folder-toolbar"><div><button className="text-action" onClick={()=>setActiveFolder(null)}>← Alle Ordner</button><h2>{activeFolder}</h2><p>{products.filter(p=>p.category===activeFolder).length} Produkte in diesem Ordner</p></div><button className="button-primary" onClick={()=>{setEditing(null);setShowForm(true)}}><Plus size={16}/> Produkt hinzufügen</button></div>
-                  <div className="inventory-toolbar"><div className="search-box"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Produkte suchen..."/></div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div></div></div>
-                  {products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter).length ? <ProductTable products={products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/> : <EmptyState icon={<Package size={22}/>} title="Ordner ist leer" text="Füge Produkte hinzu oder verschiebe bestehende Produkte über deren Bearbeiten-Menü in diesen Ordner."/>}
+                  <div className="inventory-toolbar"><div className={searchClearing ? 'search-box is-clearing' : 'search-box'}><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Produkte suchen..." aria-label="Produkte suchen"/>{search && <button type="button" className="search-clear" onClick={clearSearch} aria-label="Suche löschen" title="Suche löschen"><X size={14}/></button>}</div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div></div></div>
+                  {products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter).length ? <ProductTable products={products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct} favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}/> : <EmptyState icon={<Package size={22}/>} title="Ordner ist leer" text="Füge Produkte hinzu oder verschiebe bestehende Produkte über deren Bearbeiten-Menü in diesen Ordner."/>}
                 </>}
               </div>
             </>
@@ -1378,9 +1481,9 @@ function App() {
 
           {section === 'Verkäufe' && (
             <>
-              <div className="page-header"><div><div className="overline">ABGESCHLOSSENE TRANSAKTIONEN</div><h1>Verkäufe</h1><p>Behalte Erlöse, Gebühren und tatsächliche Gewinne im Blick.</p></div></div>
+              <div className="page-header motion-page-intro" key={section}><div><div className="overline">ABGESCHLOSSENE TRANSAKTIONEN</div><h1>Verkäufe</h1><p>Behalte Erlöse, Gebühren und tatsächliche Gewinne im Blick.</p></div></div>
               <div className="metric-grid compact-metrics"><Metric icon={<ShoppingBag size={19}/>} label="Verkäufe" value={String(sold.length)} detail="Abgeschlossene Verkäufe" tone="blue"/><Metric icon={<Wallet size={19}/>} label="Umsatz" value={money(revenue)} detail="Vor Abzug der Kosten" tone="violet"/><Metric icon={<TrendingUpIcon/>} label="Realisierter Gewinn" value={money(totalProfit)} detail="Nach erfassten Kosten" tone="green"/><Metric icon={<Truck size={19}/>} label="Gebühren & Versand" value={money(sold.reduce((s,p)=>s+p.fees+p.shipping,0))} detail="Erfasste Verkaufskosten" tone="amber"/></div>
-              <section className="panel"><div className="panel-title-row"><div><h2>Verkaufshistorie</h2><p>Alle als verkauft markierten Produkte</p></div></div>{sold.length ? <ProductTable products={sold} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct}/> : <EmptyState icon={<ShoppingBag size={22}/>} title="Noch keine Verkäufe" text="Ändere bei einem Produkt den Status auf „Verkauft“, um es hier zu sehen." action={<button className="button-secondary" onClick={() => setSection('Produkte')}>Zu den Produkten</button>}/>}</section>
+              <section className="panel"><div className="panel-title-row"><div><h2>Verkaufshistorie</h2><p>Alle als verkauft markierten Produkte</p></div></div>{sold.length ? <ProductTable products={sold} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct} favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}/> : <EmptyState icon={<ShoppingBag size={22}/>} title="Noch keine Verkäufe" text="Ändere bei einem Produkt den Status auf „Verkauft“, um es hier zu sehen." action={<button className="button-secondary" onClick={() => setSection('Produkte')}>Zu den Produkten</button>}/>}</section>
             </>
           )}
 
@@ -1421,6 +1524,16 @@ function App() {
       {selling && <SaleModal product={selling} onClose={() => setSelling(null)} onSave={saveSale}/>}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)}/>}
       {receiptProduct && <ReceiptModal product={receiptProduct} onClose={() => setReceiptProduct(null)}/>}
+      {toastMessage && <div key={toastMessage.id} className={`motion-toast motion-toast-${toastMessage.variant}`} role={toastMessage.variant === 'error' ? 'alert' : 'status'} aria-live={toastMessage.variant === 'error' ? 'assertive' : 'polite'}>
+        <span className="motion-toast-icon" aria-hidden="true">
+          {toastMessage.variant === 'error' ? <AlertCircle size={20}/> : toastMessage.variant === 'success' ? <>
+            <svg className="toast-success-check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.3 4.3L19 7"/></svg>
+            <span className="toast-confetti"><i/><i/><i/><i/><i/><i/><i/><i/></span>
+          </> : <CheckCircle2 size={20}/>}
+        </span>
+        <span className="motion-toast-copy"><strong>{toastMessage.title}</strong>{toastMessage.description && <small>{toastMessage.description}</small>}</span>
+        <button type="button" className="motion-toast-close" onClick={dismissToast} aria-label="Meldung schließen"><X size={15}/></button>
+      </div>}
     </div>
   )
 }
@@ -1510,8 +1623,48 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
   </section>
 }
 
+function handleProductCardPointerMove(event: React.PointerEvent<HTMLElement>) {
+  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const rect = event.currentTarget.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const x = (event.clientX - rect.left) / rect.width
+  const y = (event.clientY - rect.top) / rect.height
+  event.currentTarget.style.setProperty('--tilt-x', `${(0.5 - y) * 5}deg`)
+  event.currentTarget.style.setProperty('--tilt-y', `${(x - 0.5) * 6}deg`)
+  event.currentTarget.style.setProperty('--glare-x', `${x * 100}%`)
+  event.currentTarget.style.setProperty('--glare-y', `${y * 100}%`)
+  event.currentTarget.classList.add('is-tilting')
+}
+
+function resetProductCardTilt(event: React.PointerEvent<HTMLElement>) {
+  event.currentTarget.classList.remove('is-tilting')
+  event.currentTarget.style.removeProperty('--tilt-x')
+  event.currentTarget.style.removeProperty('--tilt-y')
+  event.currentTarget.style.removeProperty('--glare-x')
+  event.currentTarget.style.removeProperty('--glare-y')
+}
+
+function handleImageGroupPointerMove(event: React.PointerEvent<HTMLElement>) {
+  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('.image-choice-thumb'))
+  for (const item of items) {
+    const rect = item.getBoundingClientRect()
+    const distance = Math.abs(event.clientX - (rect.left + rect.width / 2))
+    const proximity = Math.max(0, 1 - distance / 150)
+    item.style.setProperty('--group-lift', `${proximity * 8}px`)
+    item.style.setProperty('--group-scale', String(1 + proximity * 0.045))
+  }
+}
+
+function resetImageGroupPointer(event: React.PointerEvent<HTMLElement>) {
+  event.currentTarget.querySelectorAll<HTMLElement>('.image-choice-thumb').forEach(item => {
+    item.style.removeProperty('--group-lift')
+    item.style.removeProperty('--group-scale')
+  })
+}
+
 function Metric({ icon, label, value, detail, tone }: { icon: React.ReactNode; label: string; value: string; detail: string; tone: string }) {
-  return <div className="metric-card"><div className="metric-top"><span>{label}</span><div className={`metric-icon ${tone}`}>{icon}</div></div><strong className="metric-value">{value}</strong><span className="metric-detail">{detail}</span></div>
+  return <div className="metric-card"><div className="metric-top"><span>{label}</span><div className={`metric-icon ${tone}`}>{icon}</div></div><strong className="metric-value number-pop" key={value}>{value}</strong><span className="metric-detail">{detail}</span></div>
 }
 
 function EmptyState({ icon, title, text, action }: { icon: React.ReactNode; title: string; text: string; action?: React.ReactNode }) {
@@ -1523,7 +1676,7 @@ function productGroupKey(product: Product): string {
   return normalize(product.name) + '|' + normalize(product.category)
 }
 
-function ProductTable({ products, onEdit, onDelete, onSell, onReceipt }: { products: Product[]; onEdit: (p: Product) => void; onDelete: (id: string) => void; onSell: (p: Product) => void; onReceipt: (p: Product) => void }) {
+function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteIds, onToggleFavorite }: { products: Product[]; onEdit: (p: Product) => void; onDelete: (id: string) => void; onSell: (p: Product) => void; onReceipt: (p: Product) => void; favoriteIds: ReadonlySet<string>; onToggleFavorite: (p: Product) => void }) {
   const groupCounts = new Map<string, number>()
   for (const item of products) {
     const key = item.groupId || item.id
@@ -1538,7 +1691,8 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt }: { produ
       const groupPosition = (groupPositions.get(groupKey) || 0) + 1
       groupPositions.set(groupKey, groupPosition)
       const isSold = product.status === 'Verkauft'
-      return <article className="inventory-product-card" key={product.id}>
+      const isFavorite = favoriteIds.has(product.id)
+      return <article className="inventory-product-card" key={product.id} onPointerMove={handleProductCardPointerMove} onPointerLeave={resetProductCardTilt}>
         <div className="inventory-product-main">
           <div className="inventory-product-thumb">
             {product.imageUrl ? <img src={product.imageUrl} alt={product.name}/> : <Tag size={25}/>}
@@ -1547,6 +1701,9 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt }: { produ
             <div className="inventory-product-heading">
               <h3>{product.name}</h3>
               <span className={isSold ? 'status-badge sold' : 'status-badge stock'}>{product.status}</span>
+              <button type="button" className={isFavorite ? 'favorite-button is-liked' : 'favorite-button'} onClick={() => onToggleFavorite(product)} aria-pressed={isFavorite} aria-label={isFavorite ? product.name + ' aus Merkliste entfernen' : product.name + ' merken'} title={isFavorite ? 'Aus Merkliste entfernen' : 'Produkt merken'}>
+                <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'}/>
+              </button>
             </div>
             <p>{product.category || 'Ohne Kategorie'}{product.platform ? ' · ' + product.platform : ''}</p>
             {groupTotal > 1 && <span className="inventory-unit-label">Exemplar {groupPosition} von {groupTotal}</span>}
@@ -1555,9 +1712,9 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt }: { produ
           </div>
         </div>
         <div className="inventory-product-stats">
-          <div><span>Einkauf</span><strong>{money(product.purchasePrice)}</strong></div>
-          <div><span>Verkauf</span><strong>{isSold ? money(product.salePrice) : '–'}</strong></div>
-          <div><span>Gewinn</span><strong className={isSold ? (profit(product) >= 0 ? 'positive' : 'negative') : 'table-muted'}>{isSold ? money(profit(product)) : '–'}</strong></div>
+          <div><span>Einkauf</span><strong className="number-pop" key={money(product.purchasePrice)}>{money(product.purchasePrice)}</strong></div>
+          <div><span>Verkauf</span><strong className="number-pop" key={isSold ? money(product.salePrice) : 'empty-sale'}>{isSold ? money(product.salePrice) : '–'}</strong></div>
+          <div><span>Gewinn</span><strong key={isSold ? money(profit(product)) : 'empty-profit'} className={(isSold ? (profit(product) >= 0 ? 'positive' : 'negative') : 'table-muted') + ' number-pop'}>{isSold ? money(profit(product)) : '–'}</strong></div>
         </div>
         <div className="inventory-product-actions">
           <button type="button" className="inventory-action-primary" onClick={() => onSell(product)}>
@@ -1612,7 +1769,7 @@ function SaleModal({ product, onClose, onSave }: {
     <div className="modal-header"><div><span className="overline">INVENTAR · VERKAUF</span><h2>{product.status === 'Verkauft' ? 'Verkauf bearbeiten' : 'Produkt verkaufen'}</h2><p>{product.name}</p></div><button type="button" className="modal-close" onClick={onClose}><X size={19}/></button></div>
     <div className="form-grid sale-form-grid">
       <div className="sale-product-summary full"><span>Einkaufspreis</span><strong>{money(product.purchasePrice)}</strong></div>
-      <label className="field full"><span>Verkaufspreis gesamt (€) *</span><input autoFocus required type="number" min="0.01" step="0.01" value={salePrice} onChange={event => setSalePrice(event.target.value)} placeholder="z. B. 149,99"/></label>
+      <label className={error ? 'field full motion-field-error' : 'field full'}><span>Verkaufspreis gesamt (€) *</span><input autoFocus required type="number" min="0.01" step="0.01" value={salePrice} onChange={event => setSalePrice(event.target.value)} placeholder="z. B. 149,99"/></label>
       <label className="field"><span>Versandkosten (€)</span><input type="number" min="0" step="0.01" value={shipping} onChange={event => setShipping(event.target.value)}/></label>
       <label className="field"><span>Plattformgebühren (€)</span><input type="number" min="0" step="0.01" value={fees} onChange={event => setFees(event.target.value)}/></label>
       <label className="field full"><span>Verkaufsdatum</span><input type="date" value={saleDate} onChange={event => setSaleDate(event.target.value)}/></label>
@@ -1917,7 +2074,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
         <div className="invoice-currency-row"><label className="field"><span>Währung auf dem Beleg</span><select value={purchaseCurrency} onChange={e => setPurchaseCurrency(e.target.value as CurrencyCode)}>{availableCurrencies.map(option => <option key={option.code} value={option.code}>{option.code} · {option.label}</option>)}</select></label><span>Erkannte Beträge werden mit dem EZB-Referenzkurs in EUR umgerechnet.</span></div>
         <div className="invoice-lines-heading"><div><strong>{invoiceLines.length} erkannte Positionen</strong><small>Sichere Positionen sind vorausgewählt. Unsichere Erkennungen musst du aktiv auswählen. Prüfe Namen, Stückzahl und Gesamtpreis je Position.</small></div><span>{selectedLines.length} ausgewählt</span></div>
         {invoiceLines.map(line => <div className="invoice-line-card" key={line.id}>
-          <div className="invoice-line-top"><input type="checkbox" checked={line.selected} onChange={e => updateInvoiceLine(line.id,{selected:e.target.checked})}/><input className="invoice-line-name" value={line.description} onChange={e => updateInvoiceLine(line.id,{description:e.target.value})} aria-label="Artikelname"/><span className={line.productVerification === 'name' ? 'invoice-confidence review' : line.confidence >= 0.72 ? 'invoice-confidence good' : 'invoice-confidence review'}>{line.productVerification === 'barcode' ? 'EAN bestätigt' : line.productVerification === 'name' ? 'Katalogtreffer prüfen' : line.confidence >= 0.72 ? 'Sicher' : 'Bitte prüfen'} · {Math.round(line.confidence * 100)}%</span></div>
+          <div className="invoice-line-top"><label className="motion-checkbox invoice-select-check"><input type="checkbox" aria-label={line.description + ' auswählen'} checked={line.selected} onChange={e => updateInvoiceLine(line.id,{selected:e.target.checked})}/><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.3l3.6 3.5 7.4-7.5"/></svg></label><input className="invoice-line-name" value={line.description} onChange={e => updateInvoiceLine(line.id,{description:e.target.value})} aria-label="Artikelname"/><span className={line.productVerification === 'name' ? 'invoice-confidence review' : line.confidence >= 0.72 ? 'invoice-confidence good' : 'invoice-confidence review'}>{line.productVerification === 'barcode' ? 'EAN bestätigt' : line.productVerification === 'name' ? 'Katalogtreffer prüfen' : line.confidence >= 0.72 ? 'Sicher' : 'Bitte prüfen'} · {Math.round(line.confidence * 100)}%</span></div>
           <div className="invoice-line-bottom">
             <label><span>Stück</span><input type="number" min="1" step="1" value={line.quantity} onChange={e => updateInvoiceLine(line.id,{quantity:Number(e.target.value)})}/></label>
             <label><span>Gesamtpreis ({purchaseCurrency})</span><input type="number" min="0" step="0.01" value={line.amount} onChange={e => updateInvoiceLine(line.id,{amount:Number(e.target.value)})}/></label>
@@ -1926,7 +2083,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
               <div><small>{line.imageAttribution ? 'Bild: ' + line.imageAttribution : line.imageLoading ? 'Bild wird gesucht …' : 'Kein Bild gefunden'}</small><button type="button" onClick={() => void toggleLineImageOptions(line)}>{line.showImageOptions ? 'Auswahl schließen' : 'Bild ändern'}</button></div>
             </div>
           </div>
-          {line.showImageOptions && <div className="invoice-line-options">
+          {line.showImageOptions && <div className="invoice-line-options" onPointerMove={handleImageGroupPointerMove} onPointerLeave={resetImageGroupPointer}>
             {line.imageLoading ? <small>Bildsuche läuft …</small> : line.imageOptions.map(option => <button type="button" key={option.id} className={line.imageUrl === option.url ? 'image-choice-thumb chosen' : 'image-choice-thumb'} onClick={() => updateInvoiceLine(line.id,{imageUrl:option.url,imageAttribution:option.creator,imageLicense:option.license,showImageOptions:false})}><img src={option.thumbnail} alt={option.title}/></button>)}
             <a href={googleImagesUrl(line.description)} target="_blank" rel="noreferrer">Google Bilder öffnen <ExternalLink size={12}/></a>
           </div>}
@@ -1949,7 +2106,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
             <input ref={productPhotoInput} type="file" accept="image/*" hidden onChange={e => {const file=e.target.files?.[0]; if(file){setProductPhotoFile(file);setImageUrl('');setImageAttribution('Eigenes Foto');setImageLicense('');setImageOptionsVisible(false)} e.currentTarget.value=''}}/>
             {productPhotoFile ? <div className="selected-image"><img src={URL.createObjectURL(productPhotoFile)} alt="Eigenes Produktfoto"/><div><strong>{productPhotoFile.name}</strong><small>Eigenes Foto · wird beim Speichern hochgeladen</small><button type="button" onClick={() => {setProductPhotoFile(null);if(product) setImageUrl(product.imageUrl || '');else setImageUrl('')}}>Auswahl entfernen</button></div></div> : imageUrl ? <div className="selected-image"><img src={imageUrl} alt="Produktbild"/><div><strong>Produktbild ausgewählt</strong><small>{imageAttribution ? 'Bildnachweis: ' + imageAttribution : 'Bild automatisch gewählt'}{imageLicense ? ' · ' + imageLicense : ''}</small><button type="button" onClick={() => {setImageUrl('');setImageAttribution('');setImageLicense('')}}>Entfernen</button></div></div> : <div className="image-empty"><ImagePlus size={18}/><span>{imageError || 'Noch kein Produktfoto hinterlegt.'}</span></div>}
             <div className="image-search-row"><button type="button" className="button-secondary" onClick={() => productPhotoInput.current?.click()}><ImagePlus size={14}/> Eigenes Foto auswählen</button><button type="button" className="button-secondary" disabled={!name.trim() || imageBusy} onClick={() => {setImageOptionsVisible(v=>!v); if (!imageResults.length) void loadImages(name,true)}}>{imageBusy ? <RefreshCw size={14} className="spin"/> : <Search size={14}/>} {imageOptionsVisible ? 'Auswahl schließen' : 'Produktfoto suchen'}</button>{name.trim() && <a href={googleImagesUrl(name)} target="_blank" rel="noreferrer">Google Bilder <ExternalLink size={12}/></a>}</div>
-            {imageOptionsVisible && <div className="image-suggestions">{imageResults.map(item => <button type="button" key={item.id} className={imageUrl===item.url ? 'image-choice-thumb chosen' : 'image-choice-thumb'} onClick={() => {setImageUrl(item.url);setImageAttribution(item.creator);setImageLicense(item.license);setImageOptionsVisible(false)}}><img src={item.thumbnail} alt={item.title}/><span>{item.creator || item.title}</span></button>)}</div>}
+            {imageOptionsVisible && <div className="image-suggestions" onPointerMove={handleImageGroupPointerMove} onPointerLeave={resetImageGroupPointer}>{imageResults.map(item => <button type="button" key={item.id} className={imageUrl===item.url ? 'image-choice-thumb chosen' : 'image-choice-thumb'} onClick={() => {setImageUrl(item.url);setImageAttribution(item.creator);setImageLicense(item.license);setImageOptionsVisible(false)}}><img src={item.thumbnail} alt={item.title}/><span>{item.creator || item.title}</span></button>)}</div>}
           </div>}
           {invoiceLines.length === 0 && purchaseCurrency !== 'EUR' && purchasePrice !== '' && <p className="currency-preview full" role="status">Wird gespeichert als {formatBaseAmount(purchasePriceInEur, 'EUR', exchangeRates.rates)} · EZB-Referenzkurs vom {exchangeRates.date ? new Date(exchangeRates.date + 'T12:00:00').toLocaleDateString('de-DE') : 'letzten verfügbaren Banktag'}</p>}
         </div>

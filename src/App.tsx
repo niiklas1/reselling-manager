@@ -551,6 +551,7 @@ function App() {
   const backupInput = useRef<HTMLInputElement>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
   const [toastMessage, setToastMessage] = useState<{id:number;title:string;description:string;variant:'success'|'error'|'info'} | null>(null)
+  const [toastClosing, setToastClosing] = useState(false)
   const toastTimerRef = useRef<number | null>(null)
   const toastIdRef = useRef(0)
   const searchClearTimerRef = useRef<number | null>(null)
@@ -1205,17 +1206,19 @@ function App() {
   function showToast(title: string, description = '', variant: 'success'|'error'|'info' = 'success') {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     toastIdRef.current += 1
+    setToastClosing(false)
     setToastMessage({ id: toastIdRef.current, title, description, variant })
-    toastTimerRef.current = window.setTimeout(() => {
-      setToastMessage(null)
-      toastTimerRef.current = null
-    }, 4200)
+    toastTimerRef.current = window.setTimeout(dismissToast, 4200)
   }
 
   function dismissToast() {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = null
-    setToastMessage(null)
+    setToastClosing(true)
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null)
+      setToastClosing(false)
+      toastTimerRef.current = null
+    }, 190)
   }
 
   function toggleFavorite(product: Product) {
@@ -1441,7 +1444,7 @@ function App() {
           {cloudSyncError && <div className="app-alert error" role="alert">Cloud-Synchronisierung fehlgeschlagen: {cloudSyncError} <button type="button" onClick={() => { setCloudSyncError(''); setCloudSyncRetry(value => value + 1) }}>Erneut versuchen</button></div>}
           {section === 'Übersicht' && (
             <>
-              <div className="page-header motion-page-intro" key={section}><div><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="metric-grid">
                 <Metric icon={<Wallet size={19}/>} label="Gesamtgewinn" value={money(totalProfit)} detail="Aus abgeschlossenen Verkäufen" tone="violet"/>
                 <Metric icon={<ArrowDownToLine size={19}/>} label="Umsatz" value={money(revenue)} detail="Erzielter Verkaufserlös" tone="blue"/>
@@ -1464,7 +1467,7 @@ function App() {
 
           {section === 'Produkte' && (
             <>
-              <div className="page-header motion-page-intro" key={section}><div><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="panel inventory-panel">
                 {!activeFolder ? <>
                   <div className="folder-toolbar"><div><h2>Deine Ordner</h2><p>Produkte nach deinen eigenen Kategorien organisiert.</p></div><button className="button-primary" onClick={createFolder}><Plus size={16}/> Ordner erstellen</button></div>
@@ -1481,7 +1484,7 @@ function App() {
 
           {section === 'Verkäufe' && (
             <>
-              <div className="page-header motion-page-intro" key={section}><div><div className="overline">ABGESCHLOSSENE TRANSAKTIONEN</div><h1>Verkäufe</h1><p>Behalte Erlöse, Gebühren und tatsächliche Gewinne im Blick.</p></div></div>
+              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">ABGESCHLOSSENE TRANSAKTIONEN</div><h1>Verkäufe</h1><p>Behalte Erlöse, Gebühren und tatsächliche Gewinne im Blick.</p></div></div>
               <div className="metric-grid compact-metrics"><Metric icon={<ShoppingBag size={19}/>} label="Verkäufe" value={String(sold.length)} detail="Abgeschlossene Verkäufe" tone="blue"/><Metric icon={<Wallet size={19}/>} label="Umsatz" value={money(revenue)} detail="Vor Abzug der Kosten" tone="violet"/><Metric icon={<TrendingUpIcon/>} label="Realisierter Gewinn" value={money(totalProfit)} detail="Nach erfassten Kosten" tone="green"/><Metric icon={<Truck size={19}/>} label="Gebühren & Versand" value={money(sold.reduce((s,p)=>s+p.fees+p.shipping,0))} detail="Erfasste Verkaufskosten" tone="amber"/></div>
               <section className="panel"><div className="panel-title-row"><div><h2>Verkaufshistorie</h2><p>Alle als verkauft markierten Produkte</p></div></div>{sold.length ? <ProductTable products={sold} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct} favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}/> : <EmptyState icon={<ShoppingBag size={22}/>} title="Noch keine Verkäufe" text="Ändere bei einem Produkt den Status auf „Verkauft“, um es hier zu sehen." action={<button className="button-secondary" onClick={() => setSection('Produkte')}>Zu den Produkten</button>}/>}</section>
             </>
@@ -1524,7 +1527,7 @@ function App() {
       {selling && <SaleModal product={selling} onClose={() => setSelling(null)} onSave={saveSale}/>}
       {showHelp && <HelpModal onClose={() => setShowHelp(false)}/>}
       {receiptProduct && <ReceiptModal product={receiptProduct} onClose={() => setReceiptProduct(null)}/>}
-      {toastMessage && <div key={toastMessage.id} className={`motion-toast motion-toast-${toastMessage.variant}`} role={toastMessage.variant === 'error' ? 'alert' : 'status'} aria-live={toastMessage.variant === 'error' ? 'assertive' : 'polite'}>
+      {toastMessage && <div key={toastMessage.id} className={`motion-toast motion-toast-${toastMessage.variant}${toastClosing ? ' is-closing' : ''}`} role={toastMessage.variant === 'error' ? 'alert' : 'status'} aria-live={toastMessage.variant === 'error' ? 'assertive' : 'polite'}>
         <span className="motion-toast-icon" aria-hidden="true">
           {toastMessage.variant === 'error' ? <AlertCircle size={20}/> : toastMessage.variant === 'success' ? <>
             <svg className="toast-success-check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.3 4.3L19 7"/></svg>

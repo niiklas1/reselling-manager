@@ -133,6 +133,8 @@ test('premium micro-interactions are wired to real inventory and form actions', 
   assert.ok(app.includes("onPointerMove={handleProductCardPointerMove}"))
   assert.ok(app.includes("favorite-button is-liked"))
   assert.ok(app.includes("showToast('Verkauf gespeichert'"))
+  assert.ok(app.includes("toastClosing ? ' is-closing' : ''"))
+  assert.ok(motion.includes("@keyframes micro-toast-out"))
   assert.ok(app.includes("motion-toast"))
   assert.ok(app.includes("motion-checkbox invoice-select-check"))
   assert.ok(app.includes("search-clear"))

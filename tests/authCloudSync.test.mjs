@@ -141,7 +141,7 @@ test('premium micro-interactions are wired to real inventory and form actions', 
   assert.ok(motion.includes("@keyframes micro-number-pop"))
   assert.ok(motion.includes("@keyframes micro-error-shake"))
   assert.ok(motion.includes("@keyframes micro-organic-shimmer"))
-  assert.match(motion, /prefers-reduced-motion:\\s*reduce/)
+  assert.ok(motion.includes('prefers-reduced-motion:reduce'))
 })
 
 test('favorite products are scoped to the signed-in user and remain optional local preferences', () => {

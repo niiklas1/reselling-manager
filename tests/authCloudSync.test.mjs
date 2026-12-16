@@ -264,3 +264,12 @@ test('staged product modal focus does not autofocus a form input', () => {
   assert.ok(app.includes('tabIndex={-1}'))
   assert.ok(!app.includes('modalSurfaceRef.current?.querySelector(\'input\')?.focus()'))
 })
+
+
+test('the primary DM Sans font loads before CSS rules and is enforced in every modal and menu', () => {
+  const css = read('src/index.css')
+  const fontImport = "@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');"
+  assert.equal(css.indexOf(fontImport), 0)
+  assert.ok(css.includes('.app-shell *,.auth-screen *,.modal-backdrop *{'))
+  assert.ok(css.includes("font-family:'DM Sans',sans-serif!important"))
+})

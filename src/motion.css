@@ -317,7 +317,7 @@
 }
 
 /* iPhone / iPad: prevent Safari focus zoom without disabling pinch-to-zoom. */
-@media screen and (max-width:720px){
+@media screen and (max-width:720px),(pointer:coarse){
   input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]),
   textarea,
   select{

@@ -210,6 +210,8 @@ test('tactile press feedback uses transform and has a dedicated squash state', (
   assert.ok(motion.includes('transform:scale(.94)'))
   assert.ok(motion.includes('.squash-toggle:active:not(:disabled){transform:scale(.89)}'))
   assert.ok(motion.includes('cubic-bezier(.2,1.55,.4,1)'))
+  assert.ok(motion.lastIndexOf('@media(prefers-reduced-motion:reduce)') > motion.indexOf('/* iPhone / iPad: prevent Safari focus zoom'))
+  assert.ok(motion.includes('transition-duration:.01ms!important'))
 })
 
 test('hold-to-confirm deletion has a keyboard and assistive-technology safety fallback', () => {

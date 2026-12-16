@@ -358,3 +358,26 @@
 .motion-toast-undo:hover{background:#eee8ff;border-color:#d4c7fb}
 :root[data-theme="dark"] .motion-toast-undo{background:#302747;border-color:#4d3e6e;color:#d4c0ff}
 :root[data-theme="dark"] .motion-toast-undo:hover{background:#3a2f55}
+
+/* Final cascade guard: system reduced-motion preferences win over component transitions. */
+@media(prefers-reduced-motion:reduce){
+  .app-shell button:not(:disabled),.auth-screen button:not(:disabled){
+    transition-duration:.01ms!important;
+    transition-delay:0ms!important;
+  }
+  .app-shell button:active:not(:disabled),.auth-screen button:active:not(:disabled){
+    transform:none!important;
+  }
+  .app-shell button:not(:disabled)::before,.app-shell button:not(:disabled)::after{
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+  }
+}
+/* Keep the expanded-search icon and field inside the same comfortable touch row. */
+@media screen and (max-width:720px){
+  .search-expand{min-height:46px;height:auto}
+  .search-expand-trigger{width:44px;height:44px;flex-basis:44px}
+  .search-expand:not(.is-expanded){width:46px;flex-basis:46px}
+  .auth-input-wrap{min-height:48px;height:auto}
+  .auth-input-wrap input{min-height:44px;height:44px}
+}

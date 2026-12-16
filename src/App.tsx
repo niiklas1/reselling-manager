@@ -555,7 +555,9 @@ function App() {
   const [workspaceReveal, setWorkspaceReveal] = useState(false)
   const [toastMessage, setToastMessage] = useState<{id:number;title:string;description:string;variant:'success'|'error'|'info'} | null>(null)
   const [toastClosing, setToastClosing] = useState(false)
+  const [undoProduct, setUndoProduct] = useState<Product | null>(null)
   const toastTimerRef = useRef<number | null>(null)
+  const undoTimerRef = useRef<number | null>(null)
   const toastIdRef = useRef(0)
   const searchClearTimerRef = useRef<number | null>(null)
   const [searchClearing, setSearchClearing] = useState(false)
@@ -584,6 +586,7 @@ function App() {
 
   useEffect(() => () => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
     if (searchClearTimerRef.current !== null) window.clearTimeout(searchClearTimerRef.current)
   }, [])
 
@@ -1219,6 +1222,11 @@ function App() {
 
   function showToast(title: string, description = '', variant: 'success'|'error'|'info' = 'success') {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    if (title !== 'Produkt gelöscht') {
+      if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
+      undoTimerRef.current = null
+      setUndoProduct(null)
+    }
     toastIdRef.current += 1
     setToastClosing(false)
     setToastMessage({ id: toastIdRef.current, title, description, variant })
@@ -1227,12 +1235,25 @@ function App() {
 
   function dismissToast() {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = null
+    setUndoProduct(null)
     setToastClosing(true)
     toastTimerRef.current = window.setTimeout(() => {
       setToastMessage(null)
       setToastClosing(false)
       toastTimerRef.current = null
     }, 190)
+  }
+
+  function undoProductDelete() {
+    if (!undoProduct) return
+    const restored = undoProduct
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = null
+    setUndoProduct(null)
+    setProducts(current => current.some(product => product.id === restored.id) ? current : [restored, ...current])
+    showToast('Löschen rückgängig', restored.name + ' wurde wiederhergestellt.')
   }
 
   function toggleFavorite(product: Product) {
@@ -1309,8 +1330,15 @@ function App() {
   }
   async function deleteProduct(id: string) {
     const deletedProduct = products.find(product => product.id === id)
+    if (!deletedProduct) return
+    setUndoProduct(deletedProduct)
+    if (undoTimerRef.current !== null) window.clearTimeout(undoTimerRef.current)
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoProduct(null)
+      undoTimerRef.current = null
+    }, 4200)
     setProducts(current => current.filter(p => p.id !== id))
-    showToast('Produkt gelöscht', deletedProduct?.name || 'Der Eintrag wurde entfernt.', 'info')
+    showToast('Produkt gelöscht', deletedProduct.name, 'info')
   }
   function openNew() { setEditing(null); setShowForm(true) }
   async function createFolder() {
@@ -1573,6 +1601,7 @@ function App() {
           </> : <CheckCircle2 size={20}/>}
         </span>
         <span className="motion-toast-copy"><strong>{toastMessage.title}</strong>{toastMessage.description && <small>{toastMessage.description}</small>}</span>
+        {undoProduct && toastMessage.title === 'Produkt gelöscht' && <button type="button" className="motion-toast-undo" onClick={undoProductDelete}>Rückgängig</button>}
         <button type="button" className="motion-toast-close" onClick={dismissToast} aria-label="Meldung schließen"><X size={15}/></button>
       </div>}
     </div>
@@ -1752,6 +1781,7 @@ function HoldToConfirmButton({label,onConfirm,className,children,duration=1050}:
   const [holding,setHolding] = useState(false)
   const timerRef = useRef<number|null>(null)
   const holdingRef = useRef(false)
+  const completedHoldRef = useRef(false)
   const hintId = useId()
 
   function cancelHold() {
@@ -1763,24 +1793,32 @@ function HoldToConfirmButton({label,onConfirm,className,children,duration=1050}:
 
   function beginHold() {
     if(holdingRef.current || timerRef.current!==null) return
+    completedHoldRef.current = false
     holdingRef.current = true
     setHolding(true)
     timerRef.current = window.setTimeout(()=>{
       timerRef.current = null
       holdingRef.current = false
+      completedHoldRef.current = true
       setHolding(false)
       onConfirm()
     },duration)
+  }
+
+  function confirmAccessibleActivation() {
+    cancelHold()
+    if(window.confirm('Soll "' + label + '" wirklich gelöscht werden?')) onConfirm()
   }
 
   return <button type="button" className={"hold-confirm-button "+className+(holding?" is-holding":"")} aria-label={label+". Gedrückt halten, um endgültig zu löschen."} aria-describedby={hintId} title="Zum Löschen 1 Sekunde gedrückt halten. Loslassen bricht ab." style={{"--hold-duration":duration+"ms"} as React.CSSProperties}
     onPointerDown={event=>{if(event.button===0)beginHold()}}
     onPointerUp={cancelHold} onPointerLeave={cancelHold} onPointerCancel={cancelHold} onBlur={cancelHold}
     onKeyDown={event=>{if((event.key===" "||event.key==="Enter")&&!event.repeat){event.preventDefault();beginHold()}if(event.key==="Escape")cancelHold()}}
-    onKeyUp={event=>{if(event.key===" "||event.key==="Enter")cancelHold()}}>
+    onKeyUp={event=>{if(event.key===" "||event.key==="Enter"){const completed=completedHoldRef.current;cancelHold();if(completed)completedHoldRef.current=false;else confirmAccessibleActivation()}}}
+    onClick={event=>{if(event.detail===0&&!completedHoldRef.current)confirmAccessibleActivation();completedHoldRef.current=false}}>
     <span className="hold-confirm-fill" aria-hidden="true"/>
     <span className="hold-confirm-content">{children}</span>
-    <span id={hintId} className="interaction-visually-hidden">Gedrückt halten zum Löschen. Vor Ablauf loslassen, um abzubrechen.</span>
+    <span id={hintId} className="interaction-visually-hidden">Gedrückt halten zum Löschen. Mit Tastatur oder Screenreader erscheint eine zusätzliche Sicherheitsabfrage.</span>
   </button>
 }
 

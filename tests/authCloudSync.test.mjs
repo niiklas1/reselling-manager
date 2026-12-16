@@ -190,3 +190,38 @@ test('folder menus calculate their origin from the trigger and close on outside 
   assert.ok(app.includes('document.addEventListener("pointerdown",onOutside)'))
   assert.ok(app.includes('document.addEventListener("keydown",onKey)'))
 })
+
+
+test('mobile form fields use a 16px minimum and retain user-controlled viewport zoom', () => {
+  const html = read('index.html')
+  const motion = read('src/motion.css')
+  const main = read('src/main.tsx')
+  assert.ok(html.includes('viewport-fit=cover'))
+  assert.ok(!html.includes('user-scalable=no'))
+  assert.ok(!html.includes('maximum-scale=1'))
+  assert.ok(motion.includes('font-size:16px!important'))
+  assert.ok(motion.includes('input:not([type="checkbox"])'))
+  assert.equal((main.match(/import '\.\/motion\.css'/g) || []).length, 1)
+})
+
+test('tactile press feedback uses transform and has a dedicated squash state', () => {
+  const motion = read('src/motion.css')
+  assert.ok(motion.includes('button:active:not(:disabled):not(.hold-confirm-button):not(.magnetic-button)'))
+  assert.ok(motion.includes('transform:scale(.94)'))
+  assert.ok(motion.includes('.squash-toggle:active:not(:disabled){transform:scale(.89)}'))
+  assert.ok(motion.includes('cubic-bezier(.2,1.55,.4,1)'))
+})
+
+test('hold-to-confirm deletion has a keyboard and assistive-technology safety fallback', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('function confirmAccessibleActivation()'))
+  assert.ok(app.includes('window.confirm(\'Soll "\' + label'))
+  assert.ok(app.includes('onClick={event=>{if(event.detail===0&&!completedHoldRef.current)'))
+})
+
+test('deleting a product can be undone from the success toast', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('function undoProductDelete()'))
+  assert.ok(app.includes('setProducts(current => current.some(product => product.id === restored.id) ? current : [restored, ...current])'))
+  assert.ok(app.includes('className="motion-toast-undo"'))
+})

@@ -180,16 +180,33 @@
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inventory-product-card,.inventory-product-card.is-tilting{transform:none!important}.inventory-product-card::before{display:none}.motion-toast{filter:none}.invoice-choice-grid .invoice-choice{filter:none}}
 
 /* 01 Toggle squash: tactile compression for buttons and state controls. */
-button:active:not(:disabled):not(.hold-confirm-button){scale:.96 .94;transition-duration:80ms}
-.squash-toggle{transition:scale 220ms cubic-bezier(.22,1,.36,1),transform 220ms cubic-bezier(.22,1,.36,1)}
-.squash-toggle:active{scale:.89 .94}
+/* Every real button gets a visible press state, then a soft spring return. */
+.app-shell button:not(:disabled),.auth-screen button:not(:disabled){
+  transform-origin:center;
+  transition-property:transform,color,background-color,border-color,box-shadow,opacity;
+  transition-duration:320ms,180ms,180ms,180ms,220ms,160ms;
+  transition-timing-function:cubic-bezier(.2,1.55,.4,1),ease,ease,ease,ease,ease;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+.app-shell button:active:not(:disabled):not(.hold-confirm-button):not(.magnetic-button),
+.auth-screen button:active:not(:disabled){
+  transform:scale(.94);
+  transition-duration:85ms,180ms,180ms,180ms,220ms,160ms;
+  transition-timing-function:cubic-bezier(.2,.7,.3,1),ease,ease,ease,ease,ease;
+}
+.app-shell .squash-toggle:active:not(:disabled){transform:scale(.89)}
+.squash-toggle{transform-origin:center}
+@media(hover:none),(pointer:coarse){
+  .app-shell button:active:not(:disabled):not(.hold-confirm-button):not(.magnetic-button){transform:scale(.93)}
+}
 
 /* 02 Hold to confirm: progress is visible and release/blur cancels the action. */
 .hold-confirm-button{position:relative;isolation:isolate;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .hold-confirm-fill{position:absolute;z-index:0;inset:0;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,#bd5363,#8f3447);transition:transform 180ms cubic-bezier(.22,1,.36,1);pointer-events:none}
 .hold-confirm-button.is-holding .hold-confirm-fill{transform:scaleX(1);transition-duration:var(--hold-duration,1050ms);transition-timing-function:linear}
 .hold-confirm-content{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;pointer-events:none}
-.hold-confirm-button.is-holding{color:#fff!important;border-color:#a94659!important;scale:.96 .94}
+.hold-confirm-button.is-holding{color:#fff!important;border-color:#a94659!important;transform:scale(.965)}
 .interaction-visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
 
 /* 03 Magnetic button: the hit area stays still while the visual CTA moves a few pixels. */
@@ -289,7 +306,7 @@ button:active:not(:disabled):not(.hold-confirm-button){scale:.96 .94;transition-
 
 /* Reduced-motion keeps every control fully functional without decorative movement. */
 @media(prefers-reduced-motion:reduce){
-  button:active:not(:disabled):not(.hold-confirm-button){scale:1}
+  .app-shell button:active:not(:disabled),.auth-screen button:active:not(:disabled){transform:none!important}
   .magnetic-button,.inventory-product-card.is-tilting{transform:none!important}
   .hold-confirm-button .hold-confirm-fill{transition:none!important}
   .tap-pill-indicator{transition:none!important}
@@ -298,3 +315,46 @@ button:active:not(:disabled):not(.hold-confirm-button){scale:.96 .94;transition-
   .action-progress-button.is-progress::after{animation:none!important;transform:translateX(0);opacity:.45}
   .favorite-heart-fill,.favorite-heart-ripple,.favorite-heart-particles i{animation:none!important}
 }
+
+/* iPhone / iPad: prevent Safari focus zoom without disabling pinch-to-zoom. */
+@media screen and (max-width:720px){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]),
+  textarea,
+  select{
+    font-size:16px!important;
+    line-height:1.3!important;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="image"]),
+  textarea,
+  select{min-height:44px}
+  .search-expand input{font-size:16px!important}
+  .auth-input-wrap input{font-size:16px!important}
+  .topbar{padding-top:env(safe-area-inset-top);height:calc(59px + env(safe-area-inset-top))}
+  .mobile-bottom-nav{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+  .modal-backdrop{height:100vh;height:100dvh}
+  .modal-card{max-height:calc(100vh - 20px);max-height:calc(100dvh - 20px)}
+  .favorite-button,.folder-actions-trigger,.search-clear,.motion-toast-close{min-width:40px;min-height:40px}
+  .folder-actions-trigger{width:40px;height:40px}
+}
+@media screen and (max-width:380px){
+  .tap-pill-control{min-width:0;width:100%}
+  .tap-pill-option{padding-inline:5px;font-size:9px}
+}
+@supports(height:100dvh){
+  .app-shell,.main-area{min-height:100dvh}
+  .modal-backdrop{height:100dvh}
+}
+.motion-toast-undo{
+  flex:0 0 auto;
+  min-height:36px;
+  padding:0 11px;
+  border:1px solid #e1dafa;
+  border-radius:9px;
+  background:#f6f2ff;
+  color:#6f50cf;
+  font-size:10px;
+  font-weight:800;
+}
+.motion-toast-undo:hover{background:#eee8ff;border-color:#d4c7fb}
+:root[data-theme="dark"] .motion-toast-undo{background:#302747;border-color:#4d3e6e;color:#d4c0ff}
+:root[data-theme="dark"] .motion-toast-undo:hover{background:#3a2f55}

@@ -1514,12 +1514,12 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <button className={mobileNav ? 'mobile-menu is-open' : 'mobile-menu'} onClick={() => setMobileNav(value => !value)} aria-label={mobileNav ? 'Menü schließen' : 'Menü öffnen'} aria-expanded={mobileNav} aria-controls="app-sidebar">{mobileNav ? <X size={19}/> : <Menu size={20}/>}</button>
+          <button className={mobileNav ? 'mobile-menu is-open' : 'mobile-menu'} onClick={() => setMobileNav(value => !value)} aria-label={mobileNav ? 'Menü schließen' : 'Menü öffnen'} aria-expanded={mobileNav} aria-controls="app-sidebar"><span className="motion-icon-crossfade" key={mobileNav ? 'menu-close' : 'menu-open'}>{mobileNav ? <X size={19}/> : <Menu size={20}/>}</span></button>
           <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong className="motion-text-swap" key={section}>{section}</strong></div>
           <div className="topbar-right"><span className={`local-status sync-${cloudSyncState}`} role="status" aria-live="polite" title={cloudSyncError || (cloudSyncState === 'saving' ? 'Änderungen werden gespeichert' : cloudSyncState === 'error' ? 'Die letzte Synchronisierung ist fehlgeschlagen' : 'Deine Daten sind in der Cloud gespeichert')}>
             <span className="sync-status-icon" key={`sync-icon-${cloudSyncState}`} aria-hidden="true">{cloudSyncState === 'saving' ? <LoaderCircle size={13} className="spin"/> : cloudSyncState === 'error' ? <AlertCircle size={13}/> : <CheckCircle2 size={13}/>}</span>
             <span className={cloudSyncState === 'saving' ? 'sync-state-label is-shimmering' : 'sync-state-label'} key={`sync-text-${cloudSyncState}`}>{cloudSyncState === 'saving' ? 'Synchronisiere …' : cloudSyncState === 'error' ? 'Sync-Fehler' : cloudSyncState === 'idle' ? 'Cloud verbunden' : 'Cloud aktuell'}</span>
-          </span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle squash-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
+          </span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle squash-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}><span className="motion-icon-crossfade" key={theme}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</span></button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
         </header>
 
         <div className="page-wrap">
@@ -1623,7 +1623,7 @@ function App() {
       {showHelp && <HelpModal onClose={() => setShowHelp(false)}/>}
       {receiptProduct && <ReceiptModal product={receiptProduct} onClose={() => setReceiptProduct(null)}/>}
       {toastMessage && <div key={toastMessage.id} className={`motion-toast motion-toast-${toastMessage.variant}${toastClosing ? ' is-closing' : ''}`} role={toastMessage.variant === 'error' ? 'alert' : 'status'} aria-live={toastMessage.variant === 'error' ? 'assertive' : 'polite'}>
-        <span className="motion-toast-icon" aria-hidden="true">
+        <span className={toastMessage.variant === 'success' ? 'motion-toast-icon is-confirmed' : 'motion-toast-icon'} aria-hidden="true">
           {toastMessage.variant === 'error' ? <AlertCircle size={20}/> : toastMessage.variant === 'success' ? <>
             <svg className="toast-success-check" viewBox="0 0 24 24"><path pathLength="1" d="M5 12.5l4.3 4.3L19 7"/></svg>
             <span className="toast-confetti"><i/><i/><i/><i/><i/><i/><i/><i/></span>
@@ -1911,7 +1911,7 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteI
       groupPositions.set(groupKey, groupPosition)
       const isSold = product.status === 'Verkauft'
       const isFavorite = favoriteIds.has(product.id)
-      return <article className="inventory-product-card" key={product.id} onPointerMove={handleProductCardPointerMove} onPointerLeave={resetProductCardTilt}>
+      return <article className="inventory-product-card motion-mask-reveal" key={product.id} onPointerMove={handleProductCardPointerMove} onPointerLeave={resetProductCardTilt}>
         <div className="inventory-product-main">
           <div className="inventory-product-thumb">
             {product.imageUrl ? <img src={product.imageUrl} alt={product.name}/> : <Tag size={25}/>}
@@ -2035,6 +2035,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const [imageOptionsVisible, setImageOptionsVisible] = useState(false)
   const [imageError, setImageError] = useState('')
   const [saving, setSaving] = useState(false)
+  const modalSurfaceRef = useRef<HTMLDivElement>(null)
   const cameraInput = useRef<HTMLInputElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const productPhotoInput = useRef<HTMLInputElement>(null)
@@ -2045,6 +2046,15 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const selectedLineQuantity = selectedLines.reduce((sum, line) => sum + Math.max(1, Number(line.quantity || 1)), 0)
   const purchasePriceInEur = convertAmountToEur(Number(purchasePrice || 0), purchaseCurrency, exchangeRates)
   const availableCurrencies = CURRENCY_OPTIONS.filter(option => option.code === 'EUR' || Boolean(exchangeRates.rates[option.code]))
+
+  useEffect(() => {
+    const surface = modalSurfaceRef.current
+    if (!surface) return
+    surface.focus({ preventScroll: true })
+    surface.classList.add('is-focus-staged')
+    const clearStage = window.setTimeout(() => surface.classList.remove('is-focus-staged'), 900)
+    return () => window.clearTimeout(clearStage)
+  }, [])
 
   useEffect(() => {
     let objectUrl = ''
@@ -2275,7 +2285,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
 
   const selection = !showForm && !product
 
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose() }}><div className="modal-card product-modal-card">
+  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) onClose() }}><div ref={modalSurfaceRef} tabIndex={-1} aria-label={product ? 'Produkt bearbeiten' : 'Produkt hinzufügen'} className="modal-card product-modal-card motion-focus-stage">
     <div className="modal-header"><div><span className="overline">{product ? 'INVENTAR' : 'NEUES INVENTAR'}</span><h2>{product ? 'Produkt bearbeiten' : 'Produkt hinzufügen'}</h2><p>{product ? 'Passe Produktdaten, Stückzahl und Beleg an.' : 'Starte mit einem Kassenbon, einer Rechnung oder der manuellen Erfassung.'}</p></div><button className="modal-close" onClick={onClose} disabled={saving}><X size={19}/></button></div>
     <div className="invoice-entry">
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>

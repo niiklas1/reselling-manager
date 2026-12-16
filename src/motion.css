@@ -405,3 +405,87 @@
 @media(prefers-reduced-motion:reduce){
   .app-shell button.is-pressed,.auth-screen button.is-pressed{transform:none!important}
 }
+
+
+/* 1. Pulse to confirm: a compact, non-blocking pulse marks completed actions. */
+@keyframes ui-confirm-pulse{
+  0%{transform:scale(.88);filter:brightness(1)}
+  42%{transform:scale(1.13);filter:brightness(1.12)}
+  72%{transform:scale(.97)}
+  100%{transform:scale(1);filter:brightness(1)}
+}
+.motion-toast-icon.is-confirmed{animation:ui-confirm-pulse 520ms cubic-bezier(.2,1.45,.4,1) both}
+.motion-toast-success .toast-success-check{animation:toast-check-draw 520ms cubic-bezier(.22,1,.36,1) 90ms both}
+
+/* 2. Expand the same element: focus staging expands the surface without a jarring replacement. */
+.motion-focus-stage{outline:0;transform-origin:center top;transition:box-shadow 280ms ease,border-color 280ms ease,transform 320ms cubic-bezier(.22,1,.36,1)}
+.motion-focus-stage.is-focus-staged{border-color:rgba(132,103,214,.72)!important;box-shadow:0 0 0 4px rgba(132,103,214,.13),0 22px 65px rgba(18,28,48,.22)!important;transform:translateY(-2px) scale(1.002)}
+.motion-focus-stage:focus-visible{outline:2px solid rgba(132,103,214,.7);outline-offset:3px}
+
+/* 3. Crossfade icons with a soft blur, retaining the same layout footprint. */
+.motion-icon-crossfade{display:inline-grid;place-items:center;animation:ui-icon-crossfade 230ms cubic-bezier(.22,1,.36,1) both;transform-origin:center}
+@keyframes ui-icon-crossfade{
+  0%{opacity:0;filter:blur(4px);transform:scale(.78) rotate(-12deg)}
+  100%{opacity:1;filter:blur(0);transform:scale(1) rotate(0)}
+}
+
+/* 4. Rubber-band past the edge: preserve native touch bounce and contain scroll chaining. */
+.main-area,.modal-card,.receipt-frame,.invoice-lines-panel,.product-modal-card{
+  overscroll-behavior-y:contain;
+  overscroll-behavior-x:none;
+  -webkit-overflow-scrolling:touch;
+}
+@media(hover:none),(pointer:coarse){
+  .main-area{overscroll-behavior-y:auto}
+  .modal-card{overscroll-behavior-y:contain}
+}
+
+/* 5. Reveal with masks: content is present immediately, then uncovered with a short stagger. */
+@keyframes ui-card-mask-reveal{
+  0%{opacity:0;clip-path:inset(0 0 14% 0 round 16px);transform:translateY(12px);filter:blur(5px)}
+  100%{opacity:1;clip-path:inset(0 0 0 0 round 16px);transform:translateY(0);filter:blur(0)}
+}
+.motion-mask-reveal{animation:ui-card-mask-reveal 520ms cubic-bezier(.22,1,.36,1) both}
+.inventory-card-list .motion-mask-reveal:nth-child(2){animation-delay:35ms}
+.inventory-card-list .motion-mask-reveal:nth-child(3){animation-delay:70ms}
+.inventory-card-list .motion-mask-reveal:nth-child(4){animation-delay:105ms}
+.inventory-card-list .motion-mask-reveal:nth-child(n+5){animation-delay:130ms}
+
+/* 6. Stage the focus: dialogs receive focus as a surface, not an input, so iOS stays zoom/keyboard neutral. */
+.motion-focus-stage{scroll-margin-block:16px}
+.motion-focus-stage:focus{outline:none}
+
+/* 7. Fitts's law: enlarge the actual action targets, not just their icons. */
+@media(hover:none),(pointer:coarse){
+  .inventory-product-actions .inventory-action-primary,
+  .inventory-product-actions .inventory-action-secondary,
+  .inventory-product-actions .inventory-action-delete{min-height:48px}
+  .top-icon,.theme-toggle,.modal-close,.mobile-menu{min-width:44px;min-height:44px}
+  .invoice-choice{min-height:116px}
+  .mobile-bottom-link{min-height:52px}
+  .mobile-bottom-add{min-width:52px;min-height:52px}
+}
+
+/* 8. Hick's law: visually group primary and secondary actions without hiding essential workflows. */
+.inventory-product-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.inventory-product-actions .inventory-action-primary{flex:1 1 190px}
+.inventory-product-actions .inventory-action-secondary{flex:0 1 132px}
+.inventory-product-actions .inventory-action-delete{flex:0 0 44px}
+@media(max-width:520px){
+  .inventory-product-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 48px;gap:7px}
+  .inventory-product-actions .inventory-action-primary,.inventory-product-actions .inventory-action-secondary{min-width:0;padding-inline:8px;justify-content:center}
+  .inventory-product-actions .inventory-action-delete{width:48px;min-width:48px}
+}
+
+/* 9. Doherty threshold: every wait state has an immediate visual acknowledgement. */
+button[aria-busy="true"],button:disabled.is-loading{cursor:progress}
+.action-progress-button[aria-busy="true"]{box-shadow:0 0 0 3px rgba(130,105,207,.12)}
+.scan-progress,.receipt-loading{animation:ui-wait-ack 220ms ease-out both}
+@keyframes ui-wait-ack{0%{opacity:.55;transform:translateY(3px)}100%{opacity:1;transform:translateY(0)}}
+
+/* Respect system motion preferences for all new effects. */
+@media(prefers-reduced-motion:reduce){
+  .motion-toast-icon.is-confirmed,.motion-icon-crossfade,.motion-mask-reveal,.motion-focus-stage.is-focus-staged,
+  .scan-progress,.receipt-loading{animation:none!important;transition:none!important;filter:none!important;transform:none!important;clip-path:none!important}
+  .inventory-card-list .motion-mask-reveal{animation:none!important}
+}

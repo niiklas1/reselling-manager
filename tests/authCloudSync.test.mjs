@@ -240,3 +240,27 @@ test('touch press feedback is explicitly driven by pointerdown and released on e
   assert.ok(app.includes("window.addEventListener('blur', releasePressedButtons)"))
   assert.ok(motion.includes('.squash-toggle.is-pressed:not(.hold-confirm-button){transform:scale(.89)!important}'))
 })
+
+
+test('UI/UX principles are attached to real app surfaces, not just standalone CSS demos', () => {
+  const app = read('src/App.tsx')
+  const motion = read('src/motion.css')
+  assert.ok(app.includes('motion-toast-icon is-confirmed'))
+  assert.ok(app.includes('motion-icon-crossfade'))
+  assert.ok(app.includes('motion-mask-reveal'))
+  assert.ok(app.includes('modalSurfaceRef'))
+  assert.ok(app.includes('motion-focus-stage'))
+  assert.ok(motion.includes('@keyframes ui-confirm-pulse'))
+  assert.ok(motion.includes('@keyframes ui-icon-crossfade'))
+  assert.ok(motion.includes('@keyframes ui-card-mask-reveal'))
+  assert.ok(motion.includes('overscroll-behavior-y:contain'))
+  assert.ok(motion.includes('min-height:48px'))
+  assert.ok(motion.includes('prefers-reduced-motion:reduce'))
+})
+
+test('staged product modal focus does not autofocus a form input', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('surface.focus({ preventScroll: true })'))
+  assert.ok(app.includes('tabIndex={-1}'))
+  assert.ok(!app.includes('modalSurfaceRef.current?.querySelector(\'input\')?.focus()'))
+})

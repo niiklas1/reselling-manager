@@ -200,6 +200,7 @@ test('mobile form fields use a 16px minimum and retain user-controlled viewport 
   assert.ok(!html.includes('user-scalable=no'))
   assert.ok(!html.includes('maximum-scale=1'))
   assert.ok(motion.includes('font-size:16px!important'))
+  assert.ok(motion.includes('inventory-product-actions button{min-height:44px}'))
   assert.ok(motion.includes('input:not([type="checkbox"])'))
   assert.equal((main.match(/import '\.\/motion\.css'/g) || []).length, 1)
 })

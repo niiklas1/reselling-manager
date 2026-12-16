@@ -178,3 +178,123 @@
 @media(max-width:520px){.motion-toast{min-height:66px;padding:10px 11px}.motion-toast-copy strong{font-size:11px}.motion-toast-copy small{font-size:9px}.invoice-choice-grid:has(.invoice-choice:hover) .invoice-choice:not(:hover){transform:none}}
 @media(hover:hover) and (pointer:fine){.inventory-product-card{cursor:default}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inventory-product-card,.inventory-product-card.is-tilting{transform:none!important}.inventory-product-card::before{display:none}.motion-toast{filter:none}.invoice-choice-grid .invoice-choice{filter:none}}
+
+/* 01 Toggle squash: tactile compression for buttons and state controls. */
+button:active:not(:disabled):not(.hold-confirm-button){scale:.96 .94;transition-duration:80ms}
+.squash-toggle{transition:scale 220ms cubic-bezier(.22,1,.36,1),transform 220ms cubic-bezier(.22,1,.36,1)}
+.squash-toggle:active{scale:.89 .94}
+
+/* 02 Hold to confirm: progress is visible and release/blur cancels the action. */
+.hold-confirm-button{position:relative;isolation:isolate;overflow:hidden;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.hold-confirm-fill{position:absolute;z-index:0;inset:0;transform:scaleX(0);transform-origin:left center;background:linear-gradient(90deg,#bd5363,#8f3447);transition:transform 180ms cubic-bezier(.22,1,.36,1);pointer-events:none}
+.hold-confirm-button.is-holding .hold-confirm-fill{transform:scaleX(1);transition-duration:var(--hold-duration,1050ms);transition-timing-function:linear}
+.hold-confirm-content{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;pointer-events:none}
+.hold-confirm-button.is-holding{color:#fff!important;border-color:#a94659!important;scale:.96 .94}
+.interaction-visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+
+/* 03 Magnetic button: the hit area stays still while the visual CTA moves a few pixels. */
+.magnetic-button{--magnetic-x:0px;--magnetic-y:0px;transform:translate3d(var(--magnetic-x),var(--magnetic-y),0);transition:transform 220ms cubic-bezier(.22,1,.36,1),box-shadow 220ms ease}
+.magnetic-button.is-magnetic{transition:transform 70ms linear,box-shadow 220ms ease}
+.magnetic-button:active{transform:translate3d(var(--magnetic-x),var(--magnetic-y),0) scale(.97)}
+
+/* 04 Tap pill glide: one shared background glides between the exclusive filter values. */
+.tap-pill-control{position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:2px;min-width:216px;padding:3px;border:1px solid #e6e9f0;border-radius:999px;background:#f3f5f8}
+.tap-pill-indicator{position:absolute;z-index:-1;left:3px;top:3px;bottom:3px;width:calc((100% - 6px)/3);border:1px solid rgba(112,91,178,.16);border-radius:999px;background:#fff;box-shadow:0 2px 6px rgba(39,49,73,.09);transform:translateX(0);transition:transform 360ms cubic-bezier(.22,1,.36,1),background 260ms ease,box-shadow 260ms ease}
+.tap-pill-control.filter-stock .tap-pill-indicator{transform:translateX(100%)}
+.tap-pill-control.filter-sold .tap-pill-indicator{transform:translateX(200%)}
+.tap-pill-option{position:relative;z-index:1;min-width:0;min-height:34px;padding:0 9px;border:0;border-radius:999px;background:transparent;color:#8993a2;font-size:10px;font-weight:650;white-space:nowrap;transition:color 220ms ease,scale 180ms ease}
+.tap-pill-option.is-selected{color:#34445f;font-weight:800}
+.tap-pill-option:focus-visible{outline:2px solid #9075df;outline-offset:1px}
+:root[data-theme="dark"] .tap-pill-control{border-color:#343d54;background:#1a2134}
+:root[data-theme="dark"] .tap-pill-indicator{background:#30304d;border-color:#4a426a;box-shadow:0 2px 8px #0004}
+:root[data-theme="dark"] .tap-pill-option{color:#98a3b9}
+:root[data-theme="dark"] .tap-pill-option.is-selected{color:#f0e9ff}
+
+/* 05 Skeleton handoff: the same shape cross-fades away only after real content is ready. */
+@keyframes micro-skeleton-handoff{0%{opacity:1;filter:blur(0);transform:translateY(0)}100%{opacity:0;filter:blur(4px);transform:translateY(-3px)}}
+.workspace-handoff-overlay{position:fixed;inset:0;z-index:30;min-height:100vh;pointer-events:none;animation:micro-skeleton-handoff 390ms cubic-bezier(.4,0,.2,1) 35ms both}
+.workspace-handoff-overlay .workspace-skeleton-shell{min-height:100vh}
+
+/* 06 Button-to-progress: the submit button stays in place and shows real pending state. */
+.action-progress-button{position:relative;isolation:isolate;overflow:hidden;min-width:174px;transition:min-width 260ms cubic-bezier(.22,1,.36,1),border-radius 260ms ease,background 180ms ease}
+.action-progress-button.is-progress{min-width:188px;border-radius:11px}
+.action-progress-button .spin{position:relative;z-index:2}
+.action-progress-button.is-progress::after{content:"";position:absolute;z-index:1;left:0;bottom:0;width:38%;height:3px;border-radius:0 4px 4px 0;background:linear-gradient(90deg,rgba(255,255,255,.25),#fff);box-shadow:0 0 10px rgba(255,255,255,.32);animation:micro-progress-sweep 1.15s ease-in-out infinite}
+@keyframes micro-progress-sweep{0%{transform:translateX(-110%)}55%{transform:translateX(150%)}100%{transform:translateX(280%)}}
+
+/* 07 Origin-aware menu: placement and transform origin come from its trigger's viewport position. */
+.folder-actions{position:relative;align-self:start;display:flex;justify-content:flex-end}
+.folder-actions-trigger{display:grid;place-items:center;width:34px;height:34px;border:1px solid #e6eaf0;border-radius:9px;background:#fff;color:#7f8a9b;transition:background 160ms ease,color 160ms ease,scale 180ms ease}
+.folder-actions-trigger:hover,.folder-actions-trigger[aria-expanded="true"]{background:#f2effb;border-color:#ded5f5;color:#7457bd}
+.folder-actions-menu{position:absolute;z-index:26;top:calc(100% + 6px);min-width:158px;padding:5px;border:1px solid #e7eaf0;border-radius:12px;background:rgba(255,255,255,.98);box-shadow:0 14px 36px rgba(25,36,57,.16);backdrop-filter:blur(16px);animation:micro-origin-menu-in 200ms cubic-bezier(.22,1,.36,1) both}
+.folder-actions-menu.below.open-left{right:0;left:auto;transform-origin:top right}
+.folder-actions-menu.below.open-right{left:0;right:auto;transform-origin:top left}
+.folder-actions-menu.above.open-left{right:0;left:auto;top:auto;bottom:calc(100% + 6px);transform-origin:bottom right}
+.folder-actions-menu.above.open-right{left:0;right:auto;top:auto;bottom:calc(100% + 6px);transform-origin:bottom left}
+@keyframes micro-origin-menu-in{0%{opacity:0;transform:scale(.88) translateY(-4px);filter:blur(2px)}100%{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
+.folder-actions-menu button{display:flex;align-items:center;gap:9px;width:100%;min-height:37px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#445168;text-align:left;font-size:11px;font-weight:650;white-space:nowrap}
+.folder-actions-menu button:hover,.folder-actions-menu button:focus-visible{background:#f3f5f9;color:#293a54;outline:none}
+.folder-actions-menu button.folder-menu-delete{color:#bb5767}
+.folder-actions-menu button.folder-menu-delete:hover{background:#fff1f3;color:#a33f50}
+:root[data-theme="dark"] .folder-actions-trigger{background:#222b40;border-color:#3a465e;color:#b9c4d6}
+:root[data-theme="dark"] .folder-actions-trigger:hover,:root[data-theme="dark"] .folder-actions-trigger[aria-expanded="true"]{background:#302744;border-color:#51416d;color:#ddc3ff}
+:root[data-theme="dark"] .folder-actions-menu{background:rgba(22,28,47,.98);border-color:#38425a;box-shadow:0 14px 36px #0006}
+:root[data-theme="dark"] .folder-actions-menu button{color:#d5deed}
+:root[data-theme="dark"] .folder-actions-menu button:hover,:root[data-theme="dark"] .folder-actions-menu button:focus-visible{background:#2b334b;color:#fff}
+:root[data-theme="dark"] .folder-actions-menu button.folder-menu-delete{color:#efa2ad}
+:root[data-theme="dark"] .folder-actions-menu button.folder-menu-delete:hover{background:#3a2633;color:#ffdce2}
+
+/* 08 Search expand: mobile search rests as a circular icon and grows into a field. */
+.search-expand{width:min(310px,100%);min-height:42px;gap:0;overflow:hidden;transition:width 320ms cubic-bezier(.22,1,.36,1),border-color 200ms ease,box-shadow 200ms ease}
+.search-expand-trigger{position:relative;z-index:2;display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:#8792a2;transition:color 180ms ease,transform 220ms cubic-bezier(.22,1,.36,1)}
+.search-expand-trigger svg{transition:transform 220ms cubic-bezier(.22,1,.36,1)}
+.search-expand.is-expanded .search-expand-trigger svg{transform:rotate(-12deg) scale(1.05)}
+.search-expand input{width:100%;min-width:0;flex:1;opacity:1;transition:opacity 180ms ease}
+.search-expand .search-clear{flex:0 0 28px}
+@media(max-width:720px){
+  .search-expand{width:42px;flex:0 0 42px;border-radius:999px}
+  .search-expand input{width:0;min-width:0;flex:0 0 0;padding-left:0;padding-right:0;opacity:0;pointer-events:none}
+  .search-expand.is-expanded{width:min(310px,calc(100vw - 120px));flex:1 1 220px}
+  .search-expand.is-expanded input{width:auto;min-width:0;flex:1 1 auto;padding-left:2px;padding-right:8px;opacity:1;pointer-events:auto}
+  .search-expand.is-expanded .search-expand-trigger{color:#7159bd}
+}
+:root[data-theme="dark"] .search-expand-trigger{color:#a7b2c7}
+:root[data-theme="dark"] .search-expand.is-expanded .search-expand-trigger{color:#d0b4ff}
+
+/* 09 Velocity tilt: cards lean in the direction and proportion of pointer movement. */
+.inventory-product-card{--tilt-x:0deg;--tilt-y:0deg}
+.inventory-product-card.is-tilting{transition:transform 70ms linear,box-shadow 260ms ease,border-color 220ms ease}
+.inventory-product-card:not(.is-tilting){transition:transform 560ms cubic-bezier(.16,1,.3,1),box-shadow 300ms ease,border-color 220ms ease}
+@media(hover:none),(pointer:coarse){.inventory-product-card{transform:none!important}.magnetic-button{transform:none!important}}
+
+/* 10 Liquid heart: a rising fill is clipped to the heart, with a soft ripple and droplets. */
+.liquid-heart{position:relative;display:grid;place-items:center;width:18px;height:18px}
+.favorite-heart-outline,.favorite-heart-fill{position:absolute;inset:0;width:18px;height:18px;overflow:visible}
+.favorite-heart-outline{color:currentColor;fill:transparent;stroke:currentColor;stroke-width:1.9;z-index:1}
+.favorite-heart-fill{z-index:2;color:#de5579;fill:currentColor;stroke:currentColor;stroke-width:1.7;clip-path:inset(100% 0 0 0);transform:scale(.82);transform-origin:center;transition:clip-path 360ms cubic-bezier(.22,1,.36,1),transform 360ms cubic-bezier(.22,1,.36,1)}
+.favorite-button.is-liked{color:#df557a;background:#fff0f4;border-color:#f6d2de}
+.favorite-button.is-liked .favorite-heart-fill{clip-path:inset(0 0 0 0);transform:scale(1);animation:micro-heart-pop 420ms cubic-bezier(.22,1,.36,1) both}
+.favorite-button.is-liked .favorite-heart-outline{color:#df557a}
+.favorite-heart-ripple{position:absolute;inset:0;border:1.5px solid #ed7b9b;border-radius:50%;opacity:0;transform:scale(.55);pointer-events:none}
+.favorite-button.is-liked .favorite-heart-ripple{animation:micro-heart-ripple 520ms ease-out both}
+@keyframes micro-heart-ripple{0%{opacity:.65;transform:scale(.55)}100%{opacity:0;transform:scale(2.1)}}
+.favorite-heart-particles{position:absolute;inset:0;pointer-events:none}
+.favorite-heart-particles i{position:absolute;left:50%;top:50%;width:3px;height:3px;border-radius:50%;background:#df557a;opacity:0}
+.favorite-button.is-liked .favorite-heart-particles i{animation:micro-heart-particle 480ms ease-out both}
+.favorite-heart-particles i:nth-child(1){--hx:-12px;--hy:-10px}
+.favorite-heart-particles i:nth-child(2){--hx:12px;--hy:-9px;animation-delay:25ms}
+.favorite-heart-particles i:nth-child(3){--hx:-11px;--hy:9px;animation-delay:40ms}
+.favorite-heart-particles i:nth-child(4){--hx:11px;--hy:10px;animation-delay:55ms}
+@keyframes micro-heart-particle{0%{opacity:0;transform:translate(0,0) scale(.3)}24%{opacity:1}100%{opacity:0;transform:translate(var(--hx),var(--hy)) scale(.15)}}
+
+/* Reduced-motion keeps every control fully functional without decorative movement. */
+@media(prefers-reduced-motion:reduce){
+  button:active:not(:disabled):not(.hold-confirm-button){scale:1}
+  .magnetic-button,.inventory-product-card.is-tilting{transform:none!important}
+  .hold-confirm-button .hold-confirm-fill{transition:none!important}
+  .tap-pill-indicator{transition:none!important}
+  .folder-actions-menu{animation:none!important}
+  .workspace-handoff-overlay{animation:none!important;opacity:0!important}
+  .action-progress-button.is-progress::after{animation:none!important;transform:translateX(0);opacity:.45}
+  .favorite-heart-fill,.favorite-heart-ripple,.favorite-heart-particles i{animation:none!important}
+}

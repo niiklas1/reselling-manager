@@ -152,3 +152,41 @@ test('favorite products are scoped to the signed-in user and remain optional loc
   assert.ok(app.includes("favoriteProductsByUser[userId]"))
   assert.ok(app.includes("aria-pressed={isFavorite}"))
 })
+
+
+test('the ten follow-up micro-interactions are connected to real app controls', () => {
+  const app = read('src/App.tsx')
+  const motion = read('src/motion.css')
+
+  assert.ok(app.includes('className="mobile-bottom-add squash-toggle"'))
+  assert.ok(app.includes('HoldToConfirmButton className="inventory-action-delete"'))
+  assert.ok(app.includes('onPointerMove={handleMagneticPointerMove}'))
+  assert.ok(app.includes('tap-pill-indicator'))
+  assert.ok(app.includes('workspace-handoff-overlay'))
+  assert.ok(app.includes('action-progress-button is-progress'))
+  assert.ok(app.includes('FolderActions folder={folder}'))
+  assert.ok(app.includes('search-expand-trigger'))
+  assert.ok(app.includes('productCardPointerSamples'))
+  assert.ok(app.includes('liquid-heart'))
+  assert.ok(motion.includes('micro-skeleton-handoff'))
+  assert.ok(motion.includes('micro-origin-menu-in'))
+  assert.ok(motion.includes('micro-progress-sweep'))
+  assert.ok(motion.includes('prefers-reduced-motion:reduce'))
+})
+
+test('hold-to-confirm deletion supports pointer, keyboard, and cancellation', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('onPointerDown={event=>{if(event.button===0)beginHold()}}'))
+  assert.ok(app.includes('if((event.key===" "||event.key==="Enter")&&!event.repeat)'))
+  assert.ok(app.includes('onPointerCancel={cancelHold}'))
+  assert.ok(app.includes('onBlur={cancelHold}'))
+  assert.ok(app.includes('onConfirm={() => onDelete(product.id)}'))
+})
+
+test('folder menus calculate their origin from the trigger and close on outside click or Escape', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('getBoundingClientRect()'))
+  assert.ok(app.includes('setOrigin((above?"bottom":"top")'))
+  assert.ok(app.includes('document.addEventListener("pointerdown",onOutside)'))
+  assert.ok(app.includes('document.addEventListener("keydown",onKey)'))
+})

@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './components/AuthScreen'
 import { supabase, CLOUD_RECEIPT_PREFIX, uploadCloudReceipt, downloadCloudReceipt, deleteCloudReceipt } from './lib/supabase'
 import {
   AlertCircle, ArrowDownToLine, ArrowUpRight, Box, ChartNoAxesCombined, ChevronDown,
   CircleHelp, Heart, LayoutDashboard, Menu, Package, Plus, Search, Settings,
-  ShoppingBag, SlidersHorizontal, Sparkles, Wallet, X, Trash2, Pencil,
+  ShoppingBag, SlidersHorizontal, Sparkles, Wallet, X, Trash2, Pencil, MoreVertical,
   CalendarDays, Tag, Truck, CheckCircle2, LoaderCircle, DollarSign,
   Camera, FileText, FileUp, ImagePlus, Moon, Sun, ExternalLink, RefreshCw, HardDrive, LogOut
 } from 'lucide-react'
@@ -533,6 +533,8 @@ function App() {
   const currentSettingsRef = useRef<{ currency: string; theme: 'light' | 'dark' }>({ currency: 'EUR', theme: 'dark' })
   const syncQueueRef = useRef<Promise<void>>(Promise.resolve())
   const [search, setSearch] = useState('')
+  const [searchExpanded, setSearchExpanded] = useState(false)
+  const searchInputRef = useRef<HTMLInputElement>(null)
   const [filter, setFilter] = useState<'Alle' | Status>('Alle')
   const [categoryFilter, setCategoryFilter] = useState<ProductCategory | 'Alle'>('Alle')
   const [showForm, setShowForm] = useState(false)
@@ -550,6 +552,7 @@ function App() {
   const [backupMessage, setBackupMessage] = useState('')
   const backupInput = useRef<HTMLInputElement>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
+  const [workspaceReveal, setWorkspaceReveal] = useState(false)
   const [toastMessage, setToastMessage] = useState<{id:number;title:string;description:string;variant:'success'|'error'|'info'} | null>(null)
   const [toastClosing, setToastClosing] = useState(false)
   const toastTimerRef = useRef<number | null>(null)
@@ -583,6 +586,17 @@ function App() {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current)
     if (searchClearTimerRef.current !== null) window.clearTimeout(searchClearTimerRef.current)
   }, [])
+
+  useEffect(() => {
+    if (searchExpanded) searchInputRef.current?.focus()
+  }, [searchExpanded])
+
+  useEffect(() => {
+    if (!cloudReady) return
+    setWorkspaceReveal(true)
+    const handoffTimer = window.setTimeout(() => setWorkspaceReveal(false), 420)
+    return () => window.clearTimeout(handoffTimer)
+  }, [cloudReady, userId])
 
   async function refreshExchangeRates() {
     setExchangeRatesLoading(true)
@@ -1238,6 +1252,7 @@ function App() {
     searchClearTimerRef.current = window.setTimeout(() => {
       setSearch('')
       setSearchClearing(false)
+      setSearchExpanded(false)
       searchClearTimerRef.current = null
     }, 220)
   }
@@ -1293,7 +1308,6 @@ function App() {
     setSelling(null)
   }
   async function deleteProduct(id: string) {
-    if (!window.confirm('Möchtest du dieses Produkt wirklich löschen?')) return
     const deletedProduct = products.find(product => product.id === id)
     setProducts(current => current.filter(p => p.id !== id))
     showToast('Produkt gelöscht', deletedProduct?.name || 'Der Eintrag wurde entfernt.', 'info')
@@ -1372,6 +1386,18 @@ function App() {
 
   return (
     <div className="app-shell">
+      {workspaceReveal && <div className="workspace-loading workspace-handoff-overlay" aria-hidden="true">
+        <div className="workspace-skeleton-shell">
+          <aside className="workspace-skeleton-sidebar">
+            <div className="skeleton-brand"><span className="skeleton-block skeleton-brand-mark"/><span className="skeleton-block skeleton-brand-name"/></div>
+            <span className="skeleton-block skeleton-caption"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-nav-line"/><span className="skeleton-block skeleton-sidebar-account"/>
+          </aside>
+          <section className="workspace-skeleton-content">
+            <div className="skeleton-topbar"><span className="skeleton-block skeleton-topbar-line"/><span className="skeleton-block skeleton-topbar-avatar"/></div>
+            <div className="skeleton-page"><div className="skeleton-heading"><span className="skeleton-block skeleton-title"/><span className="skeleton-block skeleton-subtitle"/></div><div className="skeleton-metrics">{Array.from({length:4},(_,index)=><span className="skeleton-block skeleton-metric" key={index}/>)}</div><div className="skeleton-panels"><span className="skeleton-block skeleton-panel-large"/><span className="skeleton-block skeleton-panel-small"/></div></div>
+          </section>
+        </div>
+      </div>}
       <aside id="app-sidebar" className={mobileNav ? 'sidebar sidebar-open' : 'sidebar'}>
         <div className="brand"><div className="brand-symbol">r.</div><span>resell<span className="brand-muted">manager</span></span><button className="mobile-close" onClick={() => setMobileNav(false)}><X size={18}/></button></div>
         <div className="nav-caption">MENÜ</div>
@@ -1408,7 +1434,7 @@ function App() {
         ))}
         <button
           type="button"
-          className="mobile-bottom-add"
+          className="mobile-bottom-add squash-toggle"
           aria-label="Produkt hinzufügen"
           title="Produkt hinzufügen"
           onClick={() => { setMobileNav(false); openNew() }}
@@ -1436,7 +1462,7 @@ function App() {
           <div className="topbar-right"><span className={`local-status sync-${cloudSyncState}`} role="status" aria-live="polite" title={cloudSyncError || (cloudSyncState === 'saving' ? 'Änderungen werden gespeichert' : cloudSyncState === 'error' ? 'Die letzte Synchronisierung ist fehlgeschlagen' : 'Deine Daten sind in der Cloud gespeichert')}>
             <span className="sync-status-icon" key={`sync-icon-${cloudSyncState}`} aria-hidden="true">{cloudSyncState === 'saving' ? <LoaderCircle size={13} className="spin"/> : cloudSyncState === 'error' ? <AlertCircle size={13}/> : <CheckCircle2 size={13}/>}</span>
             <span className={cloudSyncState === 'saving' ? 'sync-state-label is-shimmering' : 'sync-state-label'} key={`sync-text-${cloudSyncState}`}>{cloudSyncState === 'saving' ? 'Synchronisiere …' : cloudSyncState === 'error' ? 'Sync-Fehler' : cloudSyncState === 'idle' ? 'Cloud verbunden' : 'Cloud aktuell'}</span>
-          </span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
+          </span><button className="top-icon" aria-label="Hilfe" title="Hilfe" onClick={() => setShowHelp(true)}><CircleHelp size={18}/></button><button className="theme-toggle squash-toggle" aria-label={theme === 'dark' ? 'Helles Design aktivieren' : 'Dark Mode aktivieren'} title={theme === 'dark' ? 'Helles Design' : 'Dark Mode'} onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={16}/> : <Moon size={16}/>}</button><button className="top-avatar top-avatar-button" onClick={() => setSection(current => current === 'Einstellungen' ? 'Übersicht' : 'Einstellungen')} title="Einstellungen öffnen oder schließen" aria-expanded={section === 'Einstellungen'}>{(authSession?.user.user_metadata?.full_name || authSession?.user.email || 'R').toString().slice(0, 1).toUpperCase()}</button></div>
         </header>
 
         <div className="page-wrap">
@@ -1444,7 +1470,7 @@ function App() {
           {cloudSyncError && <div className="app-alert error" role="alert">Cloud-Synchronisierung fehlgeschlagen: {cloudSyncError} <button type="button" onClick={() => { setCloudSyncError(''); setCloudSyncRetry(value => value + 1) }}>Erneut versuchen</button></div>}
           {section === 'Übersicht' && (
             <>
-              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">DEIN BUSINESS AUF EINEN BLICK</div><h1>Übersicht</h1><p>Willkommen zurück. Hier ist dein aktueller Überblick.</p></div><button className="button-primary magnetic-button" onPointerMove={handleMagneticPointerMove} onPointerLeave={resetMagneticPointer} onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="metric-grid">
                 <Metric icon={<Wallet size={19}/>} label="Gesamtgewinn" value={money(totalProfit)} detail="Aus abgeschlossenen Verkäufen" tone="violet"/>
                 <Metric icon={<ArrowDownToLine size={19}/>} label="Umsatz" value={money(revenue)} detail="Erzielter Verkaufserlös" tone="blue"/>
@@ -1467,15 +1493,27 @@ function App() {
 
           {section === 'Produkte' && (
             <>
-              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary" onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
+              <div className="page-header motion-page-intro" key={section}><div className="page-header-copy"><div className="overline">INVENTAR VERWALTEN</div><h1>Produkte</h1><p>Verwalte deine Einkäufe, Bestände und Verkäufe.</p></div><button className="button-primary magnetic-button" onPointerMove={handleMagneticPointerMove} onPointerLeave={resetMagneticPointer} onClick={openNew}><Plus size={17}/> Produkt hinzufügen</button></div>
               <div className="panel inventory-panel">
                 {!activeFolder ? <>
-                  <div className="folder-toolbar"><div><h2>Deine Ordner</h2><p>Produkte nach deinen eigenen Kategorien organisiert.</p></div><button className="button-primary" onClick={createFolder}><Plus size={16}/> Ordner erstellen</button></div>
-                  <div className="folder-grid">{folders.map(folder=>{const items=products.filter(p=>p.category===folder.name);return <div className="folder-card" key={folder.id}><button className="folder-open" onClick={()=>{setActiveFolder(folder.name);setSearch('');setFilter('Alle')}}><span className="folder-visual"><Package size={24}/></span><strong>{folder.name}</strong><small>{items.length} {items.length===1?'Produkt':'Produkte'}</small></button><div className="folder-actions"><button onClick={()=>renameFolder(folder)} title="Umbenennen"><Pencil size={14}/></button><button onClick={()=>deleteFolder(folder)} title="Löschen"><Trash2 size={14}/></button></div></div>})}</div>
+                  <div className="folder-toolbar"><div><h2>Deine Ordner</h2><p>Produkte nach deinen eigenen Kategorien organisiert.</p></div><button className="button-primary magnetic-button" onPointerMove={handleMagneticPointerMove} onPointerLeave={resetMagneticPointer} onClick={createFolder}><Plus size={16}/> Ordner erstellen</button></div>
+                  <div className="folder-grid">{folders.map(folder=>{const items=products.filter(p=>p.category===folder.name);return <div className="folder-card" key={folder.id}><button className="folder-open" onClick={()=>{setActiveFolder(folder.name);setSearch('');setSearchExpanded(false);setFilter('Alle')}}><span className="folder-visual"><Package size={24}/></span><strong>{folder.name}</strong><small>{items.length} {items.length===1?'Produkt':'Produkte'}</small></button><FolderActions folder={folder} onRename={renameFolder} onDelete={deleteFolder}/></div>})}</div>
                   {folders.length===0&&<EmptyState icon={<Package size={22}/>} title="Noch keine Ordner" text="Erstelle deinen ersten Ordner, um dein Inventar übersichtlich zu organisieren."/>}
                 </> : <>
-                  <div className="folder-toolbar"><div><button className="text-action" onClick={()=>setActiveFolder(null)}>← Alle Ordner</button><h2>{activeFolder}</h2><p>{products.filter(p=>p.category===activeFolder).length} Produkte in diesem Ordner</p></div><button className="button-primary" onClick={()=>{setEditing(null);setShowForm(true)}}><Plus size={16}/> Produkt hinzufügen</button></div>
-                  <div className="inventory-toolbar"><div className={searchClearing ? 'search-box is-clearing' : 'search-box'}><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Produkte suchen..." aria-label="Produkte suchen"/>{search && <button type="button" className="search-clear" onClick={clearSearch} aria-label="Suche löschen" title="Suche löschen"><X size={14}/></button>}</div><div className="filter-controls"><div className="filter-control"><SlidersHorizontal size={16}/><select aria-label="Status filtern" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option>Alle</option><option>Auf Lager</option><option>Verkauft</option></select></div></div></div>
+                  <div className="folder-toolbar"><div><button className="text-action" onClick={()=>setActiveFolder(null)}>← Alle Ordner</button><h2>{activeFolder}</h2><p>{products.filter(p=>p.category===activeFolder).length} Produkte in diesem Ordner</p></div><button className="button-primary magnetic-button" onPointerMove={handleMagneticPointerMove} onPointerLeave={resetMagneticPointer} onClick={()=>{setEditing(null);setShowForm(true)}}><Plus size={16}/> Produkt hinzufügen</button></div>
+                  <div className="inventory-toolbar">
+                    <div className={(searchClearing ? 'search-box is-clearing' : 'search-box') + ' search-expand ' + (searchExpanded || search ? 'is-expanded' : '')}>
+                      <button type="button" className="search-expand-trigger squash-toggle" aria-label={searchExpanded || search ? 'Suche geöffnet' : 'Suche öffnen'} aria-expanded={searchExpanded || Boolean(search)} onClick={() => { if (searchExpanded && !search) setSearchExpanded(false); else setSearchExpanded(true) }}><Search size={17}/></button>
+                      <input ref={searchInputRef} value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'&&!search){setSearchExpanded(false);e.currentTarget.blur()}}} placeholder="Produkte suchen..." aria-label="Produkte suchen"/>
+                      {search && <button type="button" className="search-clear" onClick={clearSearch} aria-label="Suche löschen" title="Suche löschen"><X size={14}/></button>}
+                    </div>
+                    <div className="filter-controls">
+                      <div className={'tap-pill-control ' + (filter === 'Alle' ? 'filter-all' : filter === 'Auf Lager' ? 'filter-stock' : 'filter-sold')} role="group" aria-label="Produktstatus filtern">
+                        <span className="tap-pill-indicator" aria-hidden="true"/>
+                        {(['Alle','Auf Lager','Verkauft'] as const).map(option=><button type="button" key={option} className={filter===option?'tap-pill-option is-selected':'tap-pill-option'} aria-pressed={filter===option} onClick={()=>setFilter(option)}>{option}</button>)}
+                      </div>
+                    </div>
+                  </div>
                   {products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter).length ? <ProductTable products={products.filter(p=>p.category===activeFolder).filter(p=>[p.name,p.platform].join(' ').toLowerCase().includes(search.toLowerCase())).filter(p=>filter==='Alle'||p.status===filter)} onEdit={editProduct} onDelete={deleteProduct} onSell={setSelling} onReceipt={setReceiptProduct} favoriteIds={favoriteIds} onToggleFavorite={toggleFavorite}/> : <EmptyState icon={<Package size={22}/>} title="Ordner ist leer" text="Füge Produkte hinzu oder verschiebe bestehende Produkte über deren Bearbeiten-Menü in diesen Ordner."/>}
                 </>}
               </div>
@@ -1626,25 +1664,56 @@ function AccountGenerator({ accessToken }: { accessToken: string }) {
   </section>
 }
 
+const productCardPointerSamples = new WeakMap<HTMLElement, {x:number;y:number;time:number}>()
+
 function handleProductCardPointerMove(event: React.PointerEvent<HTMLElement>) {
   if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const rect = event.currentTarget.getBoundingClientRect()
-  if (!rect.width || !rect.height) return
-  const x = (event.clientX - rect.left) / rect.width
-  const y = (event.clientY - rect.top) / rect.height
-  event.currentTarget.style.setProperty('--tilt-x', `${(0.5 - y) * 5}deg`)
-  event.currentTarget.style.setProperty('--tilt-y', `${(x - 0.5) * 6}deg`)
-  event.currentTarget.style.setProperty('--glare-x', `${x * 100}%`)
-  event.currentTarget.style.setProperty('--glare-y', `${y * 100}%`)
-  event.currentTarget.classList.add('is-tilting')
+  const element = event.currentTarget
+  const now = performance.now()
+  const previous = productCardPointerSamples.get(element)
+  const rect = element.getBoundingClientRect()
+  if (previous && rect.width && rect.height) {
+    const elapsed = Math.max(8,Math.min(48,now-previous.time))
+    const velocityX = (event.clientX-previous.x)/elapsed
+    const velocityY = (event.clientY-previous.y)/elapsed
+    const clamp = (value:number,min:number,max:number) => Math.max(min,Math.min(max,value))
+    const tiltX = clamp(-velocityY*5.2,-5.5,5.5)
+    const tiltY = clamp(velocityX*5.2,-6.5,6.5)
+    const glowX = Math.max(0,Math.min(100,((event.clientX-rect.left)/rect.width)*100))
+    const glowY = Math.max(0,Math.min(100,((event.clientY-rect.top)/rect.height)*100))
+    element.style.setProperty('--tilt-x',tiltX+'deg')
+    element.style.setProperty('--tilt-y',tiltY+'deg')
+    element.style.setProperty('--glare-x',glowX+'%')
+    element.style.setProperty('--glare-y',glowY+'%')
+  }
+  productCardPointerSamples.set(element,{x:event.clientX,y:event.clientY,time:now})
+  element.classList.add('is-tilting')
 }
 
 function resetProductCardTilt(event: React.PointerEvent<HTMLElement>) {
+  productCardPointerSamples.delete(event.currentTarget)
   event.currentTarget.classList.remove('is-tilting')
   event.currentTarget.style.removeProperty('--tilt-x')
   event.currentTarget.style.removeProperty('--tilt-y')
   event.currentTarget.style.removeProperty('--glare-x')
   event.currentTarget.style.removeProperty('--glare-y')
+}
+
+function handleMagneticPointerMove(event: React.PointerEvent<HTMLElement>) {
+  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const rect = event.currentTarget.getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const x = Math.max(-1,Math.min(1,(event.clientX-rect.left-rect.width/2)/(rect.width/2)))
+  const y = Math.max(-1,Math.min(1,(event.clientY-rect.top-rect.height/2)/(rect.height/2)))
+  event.currentTarget.style.setProperty('--magnetic-x',(x*5)+'px')
+  event.currentTarget.style.setProperty('--magnetic-y',(y*4)+'px')
+  event.currentTarget.classList.add('is-magnetic')
+}
+
+function resetMagneticPointer(event: React.PointerEvent<HTMLElement>) {
+  event.currentTarget.classList.remove('is-magnetic')
+  event.currentTarget.style.removeProperty('--magnetic-x')
+  event.currentTarget.style.removeProperty('--magnetic-y')
 }
 
 function handleImageGroupPointerMove(event: React.PointerEvent<HTMLElement>) {
@@ -1679,6 +1748,86 @@ function productGroupKey(product: Product): string {
   return normalize(product.name) + '|' + normalize(product.category)
 }
 
+function HoldToConfirmButton({label,onConfirm,className,children,duration=1050}:{label:string;onConfirm:()=>void;className:string;children:React.ReactNode;duration?:number}) {
+  const [holding,setHolding] = useState(false)
+  const timerRef = useRef<number|null>(null)
+  const holdingRef = useRef(false)
+  const hintId = useId()
+
+  function cancelHold() {
+    if(timerRef.current!==null) window.clearTimeout(timerRef.current)
+    timerRef.current = null
+    holdingRef.current = false
+    setHolding(false)
+  }
+
+  function beginHold() {
+    if(holdingRef.current || timerRef.current!==null) return
+    holdingRef.current = true
+    setHolding(true)
+    timerRef.current = window.setTimeout(()=>{
+      timerRef.current = null
+      holdingRef.current = false
+      setHolding(false)
+      onConfirm()
+    },duration)
+  }
+
+  return <button type="button" className={"hold-confirm-button "+className+(holding?" is-holding":"")} aria-label={label+". Gedrückt halten, um endgültig zu löschen."} aria-describedby={hintId} title="Zum Löschen 1 Sekunde gedrückt halten. Loslassen bricht ab." style={{"--hold-duration":duration+"ms"} as React.CSSProperties}
+    onPointerDown={event=>{if(event.button===0)beginHold()}}
+    onPointerUp={cancelHold} onPointerLeave={cancelHold} onPointerCancel={cancelHold} onBlur={cancelHold}
+    onKeyDown={event=>{if((event.key===" "||event.key==="Enter")&&!event.repeat){event.preventDefault();beginHold()}if(event.key==="Escape")cancelHold()}}
+    onKeyUp={event=>{if(event.key===" "||event.key==="Enter")cancelHold()}}>
+    <span className="hold-confirm-fill" aria-hidden="true"/>
+    <span className="hold-confirm-content">{children}</span>
+    <span id={hintId} className="interaction-visually-hidden">Gedrückt halten zum Löschen. Vor Ablauf loslassen, um abzubrechen.</span>
+  </button>
+}
+
+function FolderActions({folder,onRename,onDelete}:{folder:{id:string;name:string};onRename:(folder:{id:string;name:string})=>void;onDelete:(folder:{id:string;name:string})=>void}) {
+  const [open,setOpen] = useState(false)
+  const [vertical,setVertical] = useState<"above"|"below">("below")
+  const [horizontal,setHorizontal] = useState<"open-left"|"open-right">("open-left")
+  const [origin,setOrigin] = useState("top right")
+  const wrapperRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  function toggleMenu() {
+    if(open){setOpen(false);return}
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if(rect){
+      const above = window.innerHeight-rect.bottom < 156 && rect.top > 156
+      const alignRight = window.innerWidth-rect.right < 184
+      setVertical(above?"above":"below")
+      setHorizontal(alignRight?"open-left":"open-right")
+      setOrigin((above?"bottom":"top")+" "+(alignRight?"right":"left"))
+    }
+    setOpen(true)
+  }
+
+  useEffect(()=>{
+    if(!open)return
+    const onOutside=(event:PointerEvent)=>{if(wrapperRef.current&&!wrapperRef.current.contains(event.target as Node))setOpen(false)}
+    const onKey=(event:KeyboardEvent)=>{if(event.key==="Escape"){setOpen(false);triggerRef.current?.focus()}}
+    document.addEventListener("pointerdown",onOutside)
+    document.addEventListener("keydown",onKey)
+    menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+    return ()=>{
+      document.removeEventListener("pointerdown",onOutside)
+      document.removeEventListener("keydown",onKey)
+    }
+  },[open])
+
+  return <div className="folder-actions" ref={wrapperRef}>
+    <button ref={triggerRef} type="button" className="folder-actions-trigger squash-toggle" onClick={toggleMenu} aria-label={folder.name+" Optionen"} aria-haspopup="menu" aria-expanded={open} aria-controls={open?"folder-menu-"+folder.id:undefined}><MoreVertical size={17}/></button>
+    {open&&<div id={"folder-menu-"+folder.id} ref={menuRef} className={"folder-actions-menu "+vertical+" "+horizontal} style={{transformOrigin:origin}} role="menu" aria-label={folder.name+" Optionen"}>
+      <button type="button" role="menuitem" onClick={()=>{setOpen(false);onRename(folder)}}><Pencil size={14}/> Umbenennen</button>
+      <button type="button" role="menuitem" className="folder-menu-delete" onClick={()=>{setOpen(false);onDelete(folder)}}><Trash2 size={14}/> Löschen</button>
+    </div>}
+  </div>
+}
+
 function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteIds, onToggleFavorite }: { products: Product[]; onEdit: (p: Product) => void; onDelete: (id: string) => void; onSell: (p: Product) => void; onReceipt: (p: Product) => void; favoriteIds: ReadonlySet<string>; onToggleFavorite: (p: Product) => void }) {
   const groupCounts = new Map<string, number>()
   for (const item of products) {
@@ -1705,7 +1854,9 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteI
               <h3>{product.name}</h3>
               <span className={isSold ? 'status-badge sold' : 'status-badge stock'}>{product.status}</span>
               <button type="button" className={isFavorite ? 'favorite-button is-liked' : 'favorite-button'} onClick={() => onToggleFavorite(product)} aria-pressed={isFavorite} aria-label={isFavorite ? product.name + ' aus Merkliste entfernen' : product.name + ' merken'} title={isFavorite ? 'Aus Merkliste entfernen' : 'Produkt merken'}>
-                <Heart size={16} fill={isFavorite ? 'currentColor' : 'none'}/>
+                <span className="liquid-heart" aria-hidden="true"><Heart size={16} className="favorite-heart-outline"/><Heart size={16} className="favorite-heart-fill"/></span>
+                <span className="favorite-heart-ripple" aria-hidden="true"/>
+                <span className="favorite-heart-particles" aria-hidden="true"><i/><i/><i/><i/></span>
               </button>
             </div>
             <p>{product.category || 'Ohne Kategorie'}{product.platform ? ' · ' + product.platform : ''}</p>
@@ -1724,7 +1875,7 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteI
             <DollarSign size={16}/>{isSold ? 'Verkauf bearbeiten' : 'Verkauf eintragen'}
           </button>
           <button type="button" className="inventory-action-secondary" onClick={() => onEdit(product)}><Pencil size={16}/> Bearbeiten</button>
-          <button type="button" className="inventory-action-delete" onClick={() => onDelete(product.id)} aria-label={product.name + ' löschen'} title="Produkt löschen"><Trash2 size={16}/></button>
+          <HoldToConfirmButton className="inventory-action-delete" label={product.name + ' löschen'} onConfirm={() => onDelete(product.id)}><Trash2 size={16}/></HoldToConfirmButton>
         </div>
       </article>
     })}
@@ -2116,7 +2267,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       </details>
       <div className="form-note full"><Package size={15}/> Das Produkt wird zunächst als Bestand gespeichert. Den Verkauf kannst du später direkt im Inventar eintragen.</div>
       {ocrText && <details className="ocr-details full"><summary>Erkannten Rechnungstext anzeigen</summary><pre>{ocrText.slice(0, 8000)}</pre></details>}
-    </div><div className="modal-actions"><button type="button" className="button-ghost" onClick={onClose} disabled={saving}>Abbrechen</button><button type="submit" className="button-primary" disabled={saving || scanBusy || (invoiceLines.length > 0 && selectedLines.length === 0)}>{saving ? <LoaderCircle size={15} className="spin"/> : null}{saving ? 'Speichert …' : product ? 'Änderungen speichern' : invoiceLines.length > 0 ? selectedLines.length + ' Positionen hinzufügen' : 'Produkt speichern'}</button></div></form>}
+    </div><div className="modal-actions"><button type="button" className="button-ghost" onClick={onClose} disabled={saving}>Abbrechen</button><button type="submit" className={saving ? 'button-primary action-progress-button is-progress' : 'button-primary action-progress-button'} aria-busy={saving} disabled={saving || scanBusy || (invoiceLines.length > 0 && selectedLines.length === 0)}>{saving ? <LoaderCircle size={15} className="spin"/> : null}{saving ? 'Speichert …' : product ? 'Änderungen speichern' : invoiceLines.length > 0 ? selectedLines.length + ' Positionen hinzufügen' : 'Produkt speichern'}</button></div></form>}
   </div></div>
 }
 

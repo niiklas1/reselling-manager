@@ -228,3 +228,14 @@ test('deleting a product can be undone from the success toast', () => {
   assert.ok(app.includes('setProducts(current => current.some(product => product.id === restored.id) ? current : [restored, ...current])'))
   assert.ok(app.includes('className="motion-toast-undo"'))
 })
+
+
+test('touch press feedback is explicitly driven by pointerdown and released on every exit path', () => {
+  const app = read('src/App.tsx')
+  const motion = read('src/motion.css')
+  assert.ok(app.includes("document.addEventListener('pointerdown', handlePointerDown, true)"))
+  assert.ok(app.includes("document.addEventListener('pointerup', releasePressedButtons, true)"))
+  assert.ok(app.includes("document.addEventListener('pointercancel', releasePressedButtons, true)"))
+  assert.ok(app.includes("window.addEventListener('blur', releasePressedButtons)"))
+  assert.ok(motion.includes('.squash-toggle.is-pressed:not(.hold-confirm-button){transform:scale(.89)!important}'))
+})

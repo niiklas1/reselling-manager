@@ -396,3 +396,12 @@
   .tap-pill-option{min-height:40px}
   .motion-toast-undo{min-height:40px}
 }
+
+/* Safari-proof press state: a delegated pointer handler toggles this class on touch. */
+.app-shell button.is-pressed:not(.hold-confirm-button):not(.magnetic-button),
+.auth-screen button.is-pressed:not(.hold-confirm-button){transform:scale(.94)!important}
+.app-shell .squash-toggle.is-pressed:not(.hold-confirm-button){transform:scale(.89)!important}
+.app-shell button.magnetic-button.is-pressed{transform:translate3d(var(--magnetic-x),var(--magnetic-y),0) scale(.94)!important}
+@media(prefers-reduced-motion:reduce){
+  .app-shell button.is-pressed,.auth-screen button.is-pressed{transform:none!important}
+}

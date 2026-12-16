@@ -591,6 +591,35 @@ function App() {
   }, [])
 
   useEffect(() => {
+    const pressedButtons = new Set<HTMLButtonElement>()
+    const releasePressedButtons = () => {
+      pressedButtons.forEach(button => button.classList.remove('is-pressed'))
+      pressedButtons.clear()
+    }
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      const target = event.target
+      if (!(target instanceof Element)) return
+      const button = target.closest<HTMLButtonElement>('.app-shell button:not(:disabled), .auth-screen button:not(:disabled)')
+      if (!button || button.classList.contains('hold-confirm-button')) return
+      button.classList.add('is-pressed')
+      pressedButtons.add(button)
+    }
+    document.addEventListener('pointerdown', handlePointerDown, true)
+    document.addEventListener('pointerup', releasePressedButtons, true)
+    document.addEventListener('pointercancel', releasePressedButtons, true)
+    window.addEventListener('blur', releasePressedButtons)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown, true)
+      document.removeEventListener('pointerup', releasePressedButtons, true)
+      document.removeEventListener('pointercancel', releasePressedButtons, true)
+      window.removeEventListener('blur', releasePressedButtons)
+      releasePressedButtons()
+    }
+  }, [])
+
+  useEffect(() => {
     if (searchExpanded) searchInputRef.current?.focus()
   }, [searchExpanded])
 

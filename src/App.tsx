@@ -17,6 +17,7 @@ import { CURRENCY_OPTIONS, convertAmountToEur, fetchEcbReferenceRates, formatBas
 
 type Status = 'Auf Lager' | 'Verkauft'
 type ProductCategory = string
+type ReceiptAttachment = { id: string; path: string; label: string; fileName: string }
 type Product = {
   id: string
   groupId?: string
@@ -35,6 +36,8 @@ type Product = {
   imageAttribution: string
   imageLicense: string
   receiptPath: string
+  receiptAttachments?: ReceiptAttachment[]
+  receiptLabel?: string
 }
 type Section = 'Übersicht' | 'Produkte' | 'Verkäufe' | 'Auswertungen' | 'Account Generator' | 'Einstellungen'
 
@@ -71,6 +74,41 @@ function normalizeProductCategory(value: unknown): ProductCategory | '' {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+function getReceiptAttachments(product: Partial<Product>): ReceiptAttachment[] {
+  const attachments = Array.isArray(product.receiptAttachments)
+    ? product.receiptAttachments.filter(item => item && typeof item.path === 'string' && item.path)
+    : []
+  const all = [...attachments]
+  if (typeof product.receiptPath === 'string' && product.receiptPath && !all.some(item => item.path === product.receiptPath)) {
+    all.unshift({ id: product.receiptPath, path: product.receiptPath, label: product.receiptLabel || 'Rechnung', fileName: product.receiptPath.split('/').pop() || 'Rechnung' })
+  }
+  return all
+}
+
+function detectReceiptLabel(fileName: string, text = ''): string {
+  const source = (fileName + ' ' + text).normalize('NFKD').toLowerCase()
+  const merchants: Array<[RegExp,string]> = [
+    [/playstation\s*\.com|playstation\.com|sony interactive|sony playstation/,'PlayStation.com'],
+    [/otto\.de|otto gmbh|otto\s+payments|otto\s+versand/,'Otto'],
+    [/amazon\.(de|com)|amazon eu|amazon\s+payments/,'Amazon'],
+    [/mediamarkt|media markt/,'MediaMarkt'],
+    [/saturn\.de|saturn\s+gmbh/,'Saturn'],
+    [/ebay\.(de|com)|ebay\s+gmbh/,'eBay'],
+    [/paypal/,'PayPal'],
+    [/kaufland\.(de|com)|kaufland\s+e-commerce/,'Kaufland'],
+    [/aliexpress|alibaba/,'AliExpress'],
+    [/nike\.com|nike retail/,'Nike'],
+    [/adidas\.de|adidas ag/,'adidas'],
+    [/zalando\.(de|com)|zalando se/,'Zalando'],
+    [/notebooksbilliger|n\.b\.b\./,'notebooksbilliger.de'],
+    [/apple\.com|apple distribution/,'Apple.com'],
+  ]
+  for (const [pattern,label] of merchants) if (pattern.test(source)) return 'Rechnung ' + label
+  const domain = text.match(/(?:www\.)?([a-z0-9-]+\.(?:de|com|net|shop|store))/i)?.[1]
+  if (domain) return 'Rechnung ' + domain.replace(/^www\./,'')
+  return 'Rechnung'
+}
+
 function normalizeProductUnits(records: Array<Partial<Product>>): Product[] {
   const units: Product[] = []
   for (const item of records) {
@@ -93,6 +131,7 @@ function normalizeProductUnits(records: Array<Partial<Product>>): Product[] {
       imageAttribution: item.imageAttribution || '',
       imageLicense: item.imageLicense || '',
       receiptPath: typeof item.receiptPath === 'string' ? item.receiptPath : '',
+      receiptAttachments: Array.isArray(item.receiptAttachments) ? item.receiptAttachments : [],
       quantity: 1,
     }
     if (count === 1) {
@@ -138,6 +177,7 @@ type CloudProductRow = {
   image_attribution: string | null
   image_license: string | null
   receipt_path: string | null
+  receipt_attachments?: ReceiptAttachment[] | null
   created_at?: string
   updated_at?: string
   deleted_at: string | null
@@ -163,6 +203,7 @@ function productToCloudRow(product: Product, userId: string): CloudProductRow {
     image_attribution: product.imageAttribution || null,
     image_license: product.imageLicense || null,
     receipt_path: product.receiptPath || null,
+    receipt_attachments: getReceiptAttachments(product),
     updated_at: new Date().toISOString(),
     deleted_at: null,
   }
@@ -186,7 +227,8 @@ function cloudRowToProduct(row: CloudProductRow): Product {
     imageUrl: row.image_url || '',
     imageAttribution: row.image_attribution || '',
     imageLicense: row.image_license || '',
-    receiptPath: row.receipt_path || '',
+    receiptPath: row.receipt_path || row.receipt_attachments?.[0]?.path || '',
+    receiptAttachments: Array.isArray(row.receipt_attachments) ? row.receipt_attachments : [],
   }
 }
 
@@ -865,8 +907,8 @@ function App() {
             const { error } = await supabase.from('products').update({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('user_id', userId).in('id', removed)
             if (error) throw error
           }
-          const nextReceiptPaths = new Set(snapshot.map(item => item.receiptPath).filter(Boolean))
-          const obsoleteReceiptPaths = [...new Set(previous.map(item => item.receiptPath).filter(Boolean))]
+          const nextReceiptPaths = new Set(snapshot.flatMap(item => getReceiptAttachments(item).map(receipt => receipt.path)))
+          const obsoleteReceiptPaths = [...new Set(previous.flatMap(item => getReceiptAttachments(item).map(receipt => receipt.path)))]
             .filter(path => !nextReceiptPaths.has(path))
           syncedProductsRef.current = snapshot
           setCloudSyncState('synced')
@@ -969,7 +1011,7 @@ function App() {
     setBackupMessage('')
     try {
       if (!userId || loadedUserIdRef.current !== userId) throw new Error('Du musst angemeldet sein, um ein vollständiges Cloud-Backup zu erstellen.')
-      const uniqueReceiptPaths = [...new Set(products.map(product => product.receiptPath).filter(Boolean))]
+      const uniqueReceiptPaths = [...new Set(products.flatMap(product => getReceiptAttachments(product).map(receipt => receipt.path)))]
       const receipts: LocalReceiptRecord[] = []
       for (const [index, path] of uniqueReceiptPaths.entries()) {
         const blob = await readProductReceipt(path)
@@ -991,10 +1033,12 @@ function App() {
       }
 
       const backupProducts = products.map(product => {
-        if (!product.receiptPath) return { ...product }
-        const archivePath = archivePathById.get(product.receiptPath)
-        if (!archivePath) throw new Error('Ein zugeordneter Originalbeleg fehlt. Das Backup wurde nicht erstellt, damit es vollständig bleibt.')
-        return { ...product, receiptPath: 'backup:' + archivePath }
+        const attachments = getReceiptAttachments(product).map(receipt => {
+          const archivePath = archivePathById.get(receipt.path)
+          if (!archivePath) throw new Error('Ein zugeordneter Originalbeleg fehlt. Das Backup wurde nicht erstellt, damit es vollständig bleibt.')
+          return { ...receipt, path: 'backup:' + archivePath }
+        })
+        return { ...product, receiptPath: attachments[0]?.path || '', receiptAttachments: attachments }
       })
 
       // Never put Supabase access/refresh tokens into a portable backup file.
@@ -1144,11 +1188,14 @@ function App() {
       }
 
       const finalProducts = normalizeProductUnits(restoredProducts.map(product => {
-        const oldPath = typeof product.receiptPath === 'string' ? product.receiptPath : ''
-        const key = oldPath.startsWith('backup:') ? oldPath.slice(7) : oldPath
-        if (key && receiptFiles[key] && !newPaths[key]) throw new Error('Ein Beleg konnte nicht wiederhergestellt werden.')
-        if ((oldPath.startsWith('local:') || oldPath.startsWith('backup:')) && !newPaths[key]) throw new Error('Ein Beleg fehlt im Backup. Deine bisherigen Daten bleiben unverändert.')
-        return { ...product, receiptPath: newPaths[key] || '' }
+        const attachments = getReceiptAttachments(product).map(receipt => {
+          const oldPath = receipt.path
+          const key = oldPath.startsWith('backup:') ? oldPath.slice(7) : oldPath
+          if (key && receiptFiles[key] && !newPaths[key]) throw new Error('Ein Beleg konnte nicht wiederhergestellt werden.')
+          if ((oldPath.startsWith('local:') || oldPath.startsWith('backup:')) && !newPaths[key]) throw new Error('Ein Beleg fehlt im Backup. Deine bisherigen Daten bleiben unverändert.')
+          return { ...receipt, path: newPaths[key] || oldPath }
+        })
+        return { ...product, receiptPath: attachments[0]?.path || '', receiptAttachments: attachments }
       }))
 
       // Restore only app preferences. Never clear localStorage: the PKCE session
@@ -1193,8 +1240,8 @@ function App() {
       settingsSnapshotRef.current = JSON.stringify(restoredSettings)
       setProducts(mergedProducts)
       restoreCommitted = true
-      const nextReceiptPaths = new Set(mergedProducts.map(item => item.receiptPath).filter(Boolean))
-      const obsoleteReceiptPaths = [...new Set(previousProducts.map(item => item.receiptPath).filter(Boolean))]
+      const nextReceiptPaths = new Set(mergedProducts.flatMap(item => getReceiptAttachments(item).map(receipt => receipt.path)))
+      const obsoleteReceiptPaths = [...new Set(previousProducts.flatMap(item => getReceiptAttachments(item).map(receipt => receipt.path)))]
         .filter(path => !nextReceiptPaths.has(path))
       await Promise.all(obsoleteReceiptPaths.map(path => deleteProductReceipt(path).catch(() => undefined)))
       setCloudSyncState('synced')
@@ -1314,14 +1361,23 @@ function App() {
     return matchesSearch && matchesStatus && matchesCategory
   }), [products, search, filter, categoryFilter])
 
-  async function saveProduct(batch: Product[], invoiceFile?: File | null, productPhotoFile?: File | null): Promise<boolean> {
+  async function saveProduct(batch: Product[], invoiceFile?: File | null, productPhotoFile?: File | null, additionalReceiptFiles: Array<{file:File;label:string}> = [], invoiceLabel = 'Rechnung'): Promise<boolean> {
     if (batch.length === 0) return false
     setDataError('')
       let receiptPath = batch[0].receiptPath || ''
+      let receiptAttachments = getReceiptAttachments(batch[0])
 
     try {
       if (!userId) throw new Error('Deine Sitzung ist abgelaufen. Bitte melde dich erneut an.')
-      if (invoiceFile) receiptPath = await uploadCloudReceipt(userId, invoiceFile)
+      if (invoiceFile) {
+        receiptPath = await uploadCloudReceipt(userId, invoiceFile)
+        receiptAttachments = [...receiptAttachments.filter(item => item.path !== receiptPath), { id: crypto.randomUUID(), path: receiptPath, label: invoiceLabel, fileName: invoiceFile.name }]
+      }
+      for (const attachment of additionalReceiptFiles) {
+        const path = await uploadCloudReceipt(userId, attachment.file)
+        receiptAttachments.push({ id: crypto.randomUUID(), path, label: attachment.label, fileName: attachment.file.name })
+        if (!receiptPath) receiptPath = path
+      }
       if (productPhotoFile) {
         const extension = (productPhotoFile.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg'
         const photoPath = `${userId}/${crypto.randomUUID()}.${extension}`
@@ -1337,7 +1393,7 @@ function App() {
       return false
     }
 
-    const savedRows = batch.map(product => ({ ...product, receiptPath }))
+    const savedRows = batch.map(product => ({ ...product, receiptPath, receiptAttachments }))
     setProducts(current => editing
       ? current.map(product => product.id === savedRows[0].id ? savedRows[0] : product)
       : [...savedRows, ...current])
@@ -1929,7 +1985,7 @@ function ProductTable({ products, onEdit, onDelete, onSell, onReceipt, favoriteI
             <p>{product.category || 'Ohne Kategorie'}{product.platform ? ' · ' + product.platform : ''}</p>
             {groupTotal > 1 && <span className="inventory-unit-label">Exemplar {groupPosition} von {groupTotal}</span>}
             {product.purchaseDate && <span className="inventory-date-label">Einkauf: {new Date(product.purchaseDate + 'T12:00:00').toLocaleDateString('de-DE')}</span>}
-            {product.receiptPath && <button className="inventory-receipt-link" type="button" onClick={() => onReceipt(product)}><FileText size={14}/> Originalbeleg öffnen</button>}
+            {getReceiptAttachments(product).map(receipt => <button key={receipt.id} className="inventory-receipt-link" type="button" onClick={() => onReceipt({ ...product, receiptPath: receipt.path, receiptLabel: receipt.label })}><FileText size={14}/> {receipt.label}</button>)}
           </div>
         </div>
         <div className="inventory-product-stats">
@@ -1961,7 +2017,7 @@ function ReceiptModal({ product, onClose }: { product: Product; onClose: () => v
     }).catch(() => setError('Der Beleg konnte nicht geöffnet werden.'))
     return () => { if (activeUrl) URL.revokeObjectURL(activeUrl) }
   }, [product.receiptPath])
-  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section className="modal-card receipt-modal"><div className="modal-header"><div><span className="overline">ORIGINALBELEG</span><h2>{product.name}</h2><p>Der Beleg wird sicher aus deinem privaten Cloud-Speicher geladen.</p></div><button className="modal-close" onClick={onClose}><X size={19}/></button></div>{error ? <p className="receipt-error">{error}</p> : url ? <iframe className="receipt-frame" src={url} title={'Beleg für ' + product.name}/> : <div className="receipt-loading"><LoaderCircle className="spin" size={20}/> Beleg wird geöffnet …</div>}<div className="modal-actions"><button className="button-ghost" onClick={onClose}>Schließen</button>{url && <a className="button-primary receipt-download" href={url} target="_blank" rel="noreferrer">In neuem Tab öffnen <ExternalLink size={14}/></a>}</div></section></div>
+  return <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}><section className="modal-card receipt-modal"><div className="modal-header"><div><span className="overline">{product.receiptLabel || 'RECHNUNG'}</span><h2>{product.name}</h2><p>Der Beleg wird sicher aus deinem privaten Cloud-Speicher geladen.</p></div><button className="modal-close" onClick={onClose}><X size={19}/></button></div>{error ? <p className="receipt-error">{error}</p> : url ? <iframe className="receipt-frame" src={url} title={'Beleg für ' + product.name}/> : <div className="receipt-loading"><LoaderCircle className="spin" size={20}/> Beleg wird geöffnet …</div>}<div className="modal-actions"><button className="button-ghost" onClick={onClose}>Schließen</button>{url && <a className="button-primary receipt-download" href={url} target="_blank" rel="noreferrer">In neuem Tab öffnen <ExternalLink size={14}/></a>}</div></section></div>
 }
 
 
@@ -2006,7 +2062,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   folders: {id:string;name:string}[]
   defaultFolder: string
   onClose: () => void
-  onSave: (products: Product[], invoiceFile?: File | null, productPhotoFile?: File | null) => Promise<boolean>
+  onSave: (products: Product[], invoiceFile?: File | null, productPhotoFile?: File | null, additionalReceiptFiles?: Array<{file:File;label:string}>, invoiceLabel?: string) => Promise<boolean>
   exchangeRates: ExchangeRateSnapshot
 }) {
   const [name, setName] = useState(product?.name || '')
@@ -2023,6 +2079,9 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const [receiptPath, setReceiptPath] = useState(product?.receiptPath || '')
   const [receiptUrl, setReceiptUrl] = useState('')
   const [invoiceFile, setInvoiceFile] = useState<File | null>(null)
+  const [invoiceLabel, setInvoiceLabel] = useState('Rechnung')
+  const [additionalReceiptFiles, setAdditionalReceiptFiles] = useState<Array<{file:File;label:string}>>([])
+  const [receiptDetectionBusy, setReceiptDetectionBusy] = useState(false)
   const [invoiceLines, setInvoiceLines] = useState<InvoiceDraftLine[]>([])
   const [showForm, setShowForm] = useState(Boolean(product))
   const [scanBusy, setScanBusy] = useState(false)
@@ -2115,13 +2174,21 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
     }
   }
 
-  function handleReceiptAttachment(file?: File) {
+  async function handleReceiptAttachment(file?: File) {
     if (!file) return
-    setInvoiceFile(file)
+    setAdditionalReceiptFiles(current => [...current, { file, label: detectReceiptLabel(file.name) }])
     setScanError('')
-    setInvoiceLines([])
-    setOcrText('')
     setShowForm(true)
+    setReceiptDetectionBusy(true)
+    try {
+      const extracted = await readInvoiceSource(file)
+      const label = detectReceiptLabel(file.name, extracted.text || '')
+      setAdditionalReceiptFiles(current => current.map(item => item.file === file ? { ...item, label } : item))
+    } catch {
+      // Filename detection remains available if local OCR cannot read the document.
+    } finally {
+      setReceiptDetectionBusy(false)
+    }
   }
 
   async function handleInvoiceFile(file?: File) {
@@ -2146,6 +2213,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
         name: verifiedLines[0]?.description || extracted.name,
       }
       setOcrText(verifiedExtraction.text)
+      setInvoiceLabel(detectReceiptLabel(file.name, verifiedExtraction.text || ''))
       if (verifiedExtraction.date) setPurchaseDate(verifiedExtraction.date)
       if (verifiedExtraction.lineItems.length > 1 || verifiedExtraction.lineItems.some(line =>
         line.confidence < 0.72 || line.productVerification === 'name' || (line.barcode && !line.productVerified)
@@ -2222,6 +2290,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       saleDate: product?.saleDate || '',
       status: product?.status || 'Auf Lager' as Status,
       receiptPath,
+      receiptAttachments: product?.receiptAttachments || [],
     }
 
     let products: Product[]
@@ -2278,7 +2347,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       }))
     }
 
-    void onSave(products, invoiceFile, productPhotoFile).then(saved => {
+    void onSave(products, invoiceFile, productPhotoFile, additionalReceiptFiles, invoiceLabel).then(saved => {
       if (saved) onClose()
     }).finally(() => setSaving(false))
   }
@@ -2290,13 +2359,13 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
     <div className="invoice-entry">
       <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
       <input ref={fileInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={e => { void handleInvoiceFile(e.target.files?.[0]); e.currentTarget.value = '' }}/>
-      <input ref={receiptInput} type="file" accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => { handleReceiptAttachment(e.target.files?.[0]); e.currentTarget.value = '' }}/>
+      <input ref={receiptInput} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" hidden onChange={e => { Array.from(e.target.files || []).forEach(file => { void handleReceiptAttachment(file) }); e.currentTarget.value = '' }}/>
       {selection && <div className="invoice-choice-grid">
         <button type="button" className="invoice-choice featured" onClick={() => setShowForm(true)}><span className="invoice-choice-icon"><Pencil size={22}/></span><strong>Manuell erfassen</strong><small>Produktdaten selbst eingeben</small><span className="choice-cta">Manuell starten <ExternalLink size={13}/></span></button>
         <button type="button" className="invoice-choice" onClick={() => cameraInput.current?.click()}><span className="invoice-choice-icon"><Camera size={22}/></span><strong>Rechnung scannen</strong><small>Kamera öffnen und Beleg fotografieren</small><span className="choice-cta">Kamera starten <ExternalLink size={13}/></span></button>
         <button type="button" className="invoice-choice" onClick={() => fileInput.current?.click()}><span className="invoice-choice-icon"><FileUp size={22}/></span><strong>Datei hochladen</strong><small>PDF oder Bild auswählen</small><span className="choice-cta">Datei wählen <ExternalLink size={13}/></span></button>
       </div>}
-      {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceFile.name}</span></> : receiptPath ? <><FileText size={16}/><span>Beleg bereits gespeichert</span>{receiptUrl && <a href={receiptUrl} target="_blank" rel="noreferrer">Ansehen</a>}</> : <><FileText size={16}/><span>Kein Beleg angehängt</span></>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Scan-Datei</button><button type="button" onClick={() => receiptInput.current?.click()}><FileText size={14}/> Beleg anhängen</button></div></div>}
+      {!selection && <div className="invoice-toolbar"><div className="invoice-file-status">{invoiceFile ? <><FileText size={16}/><span>{invoiceLabel}: {invoiceFile.name}</span></> : getReceiptAttachments(product || {}).length ? <><FileText size={16}/><span>{getReceiptAttachments(product || {}).length} gespeicherte Rechnung(en)</span></> : <><FileText size={16}/><span>Noch keine Rechnung angehängt</span></>}{additionalReceiptFiles.map((item,index)=><span key={index} className="receipt-pending-name">{item.label}: {item.file.name}</span>)}{receiptDetectionBusy && <small>Händler wird erkannt …</small>}</div><div className="invoice-toolbar-actions"><button type="button" onClick={() => cameraInput.current?.click()}><Camera size={14}/> Scannen</button><button type="button" onClick={() => fileInput.current?.click()}><FileUp size={14}/> Scan-Datei</button><button type="button" onClick={() => receiptInput.current?.click()}><FileText size={14}/> Weitere Rechnung</button></div></div>}
       {scanBusy && <div className="scan-progress"><div className="scan-progress-top"><span><RefreshCw size={14} className="spin"/> {scanStage}</span><strong>{scanProgress}%</strong></div><div className="progress-track"><i style={{width: scanProgress + '%'}}/></div><small>Die lokale KI analysiert Belegtext und Tabellenpositionen. Das Modell wird einmalig geladen (mehrere hundert MB) und danach im Browser zwischengespeichert. Deine Rechnung wird nicht an einen KI-Dienst hochgeladen.</small></div>}
       {scanError && <div className="inline-error">{scanError}</div>}
     </div>

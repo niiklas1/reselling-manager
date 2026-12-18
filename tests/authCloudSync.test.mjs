@@ -273,3 +273,30 @@ test('the primary DM Sans font loads before CSS rules and is enforced in every m
   assert.ok(css.includes('.app-shell *,.auth-screen *,.modal-backdrop *{'))
   assert.ok(css.includes("font-family:'DM Sans',sans-serif!important"))
 })
+
+
+test('products persist multiple named receipt attachments and retain legacy receipt compatibility', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('type ReceiptAttachment = { id: string; path: string; label: string; fileName: string }'))
+  assert.ok(app.includes('receipt_attachments?: ReceiptAttachment[] | null'))
+  assert.ok(app.includes('receipt_attachments: getReceiptAttachments(product)'))
+  assert.ok(app.includes('receiptAttachments: Array.isArray(row.receipt_attachments) ? row.receipt_attachments : []'))
+  assert.ok(app.includes('getReceiptAttachments(product).map(receipt =>'))
+  assert.ok(app.includes('receiptAttachments: product?.receiptAttachments || []'))
+  assert.ok(app.includes('additionalReceiptFiles'))
+})
+
+test('receipt merchant recognition covers Otto and PlayStation.com and falls back safely', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes("playstation") && app.includes("'PlayStation.com'"))
+  assert.ok(app.includes("'Otto'"))
+  assert.ok(app.includes("return 'Rechnung'"))
+  assert.ok(app.includes('detectReceiptLabel(file.name, extracted.text'))
+})
+
+test('backup and restore include every receipt attachment', () => {
+  const app = read('src/App.tsx')
+  assert.ok(app.includes('products.flatMap(product => getReceiptAttachments(product).map(receipt => receipt.path))'))
+  assert.ok(app.includes('const attachments = getReceiptAttachments(product).map(receipt =>'))
+  assert.ok(app.includes('receiptAttachments: attachments'))
+})

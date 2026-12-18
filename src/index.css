@@ -1200,3 +1200,28 @@ body{background:#f6f7f9}
 .app-shell *,.auth-screen *,.modal-backdrop *{
   font-family:'DM Sans',sans-serif!important;
 }
+
+
+/* Multiple named invoice links stay compact and readable on product cards. */
+.inventory-product-copy{min-width:0}
+.inventory-receipt-link{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  max-width:100%;
+  width:max-content;
+  margin:7px 7px 0 0;
+  padding:6px 9px;
+  border:1px solid #e8eaf0;
+  border-radius:7px;
+  background:#f8f9fb;
+  color:#566780;
+  font:600 10px/1.2 'DM Sans',sans-serif;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+.inventory-receipt-link:hover{background:#f0f2f7;border-color:#dce1ea;color:#344761}
+.receipt-pending-name{display:block;color:#63728a;font-size:10px;overflow-wrap:anywhere}
+.invoice-file-status{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+:root[data-theme="dark"] .inventory-receipt-link{background:#202b3d;border-color:#344158;color:#c5d0e1}
+:root[data-theme="dark"] .inventory-receipt-link:hover{background:#29364b;border-color:#465672}

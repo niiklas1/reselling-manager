@@ -99,7 +99,7 @@ test('manual product creation can attach a receipt without starting the scanner'
   const app = read('src/App.tsx')
   assert.ok(app.includes('function handleReceiptAttachment'))
   assert.ok(app.includes('receiptInput.current?.click()'))
-  assert.ok(app.includes('Beleg anhängen'))
+  assert.ok(app.includes('Weitere Rechnung'))
   assert.ok(app.includes('uploadCloudReceipt(userId, invoiceFile)'))
 })
 

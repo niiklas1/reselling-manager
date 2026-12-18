@@ -300,3 +300,16 @@ test('backup and restore include every receipt attachment', () => {
   assert.ok(app.includes('const attachments = getReceiptAttachments(product).map(receipt =>'))
   assert.ok(app.includes('receiptAttachments: attachments'))
 })
+
+
+test('new product form accepts invoice files by drag and drop', () => {
+  const app = read('src/App.tsx')
+  const css = read('src/index.css')
+  assert.ok(app.includes('function handleReceiptDrop(event: React.DragEvent<HTMLDivElement>)'))
+  assert.ok(app.includes('event.dataTransfer.files'))
+  assert.ok(app.includes('files.forEach(file => { void handleReceiptAttachment(file) })'))
+  assert.ok(app.includes('receipt-dropzone'))
+  assert.ok(app.includes('onDrop={handleReceiptDrop}'))
+  assert.ok(app.includes('Rechnung hier ablegen'))
+  assert.ok(css.includes('.receipt-dropzone'))
+})

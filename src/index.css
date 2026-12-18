@@ -1225,3 +1225,49 @@ body{background:#f6f7f9}
 .invoice-file-status{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
 :root[data-theme="dark"] .inventory-receipt-link{background:#202b3d;border-color:#344158;color:#c5d0e1}
 :root[data-theme="dark"] .inventory-receipt-link:hover{background:#29364b;border-color:#465672}
+
+
+/* Compact invoice drop target in the new/edit product form. */
+.receipt-dropzone{
+  min-width:0;
+  min-height:64px;
+  align-self:stretch;
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:10px 12px;
+  border:1px dashed #c9c2e2;
+  border-radius:7px;
+  background:#faf9fd;
+  color:#6f5bb2;
+  cursor:pointer;
+  transition:border-color .15s ease,background .15s ease,box-shadow .15s ease;
+}
+.receipt-dropzone:hover,.receipt-dropzone.is-dragging{
+  border-color:#8065d6;
+  background:#f3f0ff;
+  box-shadow:0 0 0 3px #8065d615;
+}
+.receipt-dropzone-icon{
+  width:34px;height:34px;flex:0 0 34px;
+  display:grid;place-items:center;
+  border-radius:7px;background:#eeeafd;color:#7655d7;
+}
+.receipt-dropzone-copy{min-width:0;display:grid;gap:3px}
+.receipt-dropzone-copy strong{font-size:10px;font-weight:700;color:#4e456e}
+.receipt-dropzone-copy small{font-size:8px;line-height:1.35;color:#8c84a5}
+.receipt-dropzone-action{
+  margin-left:auto;flex:0 0 auto;
+  padding:6px 8px;border:1px solid #e4ddf5;border-radius:6px;
+  background:#fff;color:#7655d7;font-size:8px;font-weight:700;
+}
+.receipt-dropzone:focus-visible{outline:2px solid #8065d6;outline-offset:2px}
+:root[data-theme="dark"] .receipt-dropzone{background:#1b2038;border-color:#514873}
+:root[data-theme="dark"] .receipt-dropzone:hover,:root[data-theme="dark"] .receipt-dropzone.is-dragging{background:#292444;border-color:#8b73dc}
+:root[data-theme="dark"] .receipt-dropzone-copy strong{color:#e0d9fa}
+:root[data-theme="dark"] .receipt-dropzone-copy small{color:#b3a9d2}
+:root[data-theme="dark"] .receipt-dropzone-action{background:#282642;border-color:#4a4265;color:#d8b9ff}
+@media(max-width:720px){
+  .receipt-dropzone{grid-column:1/-1;min-height:62px;padding:9px}
+  .receipt-dropzone-action{font-size:8px}
+}

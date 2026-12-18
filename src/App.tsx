@@ -2082,6 +2082,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
   const [invoiceLabel, setInvoiceLabel] = useState('Rechnung')
   const [additionalReceiptFiles, setAdditionalReceiptFiles] = useState<Array<{file:File;label:string}>>([])
   const [receiptDetectionBusy, setReceiptDetectionBusy] = useState(false)
+  const [receiptDragActive, setReceiptDragActive] = useState(false)
   const [invoiceLines, setInvoiceLines] = useState<InvoiceDraftLine[]>([])
   const [showForm, setShowForm] = useState(Boolean(product))
   const [scanBusy, setScanBusy] = useState(false)
@@ -2189,6 +2190,20 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
     } finally {
       setReceiptDetectionBusy(false)
     }
+  }
+
+  function handleReceiptDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setReceiptDragActive(false)
+    const files = Array.from(event.dataTransfer.files || []).filter(file =>
+      file.type === 'application/pdf' || file.type.startsWith('image/') || /\\.(pdf|jpe?g|png|webp|heic)$/i.test(file.name)
+    )
+    if (!files.length) {
+      setScanError('Bitte ziehe eine PDF- oder Bilddatei hierher.')
+      return
+    }
+    setScanError('')
+    files.forEach(file => { void handleReceiptAttachment(file) })
   }
 
   async function handleInvoiceFile(file?: File) {
@@ -2370,6 +2385,22 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
       {scanError && <div className="inline-error">{scanError}</div>}
     </div>
     {showForm && <form onSubmit={submit}><div className="form-grid">
+      {invoiceLines.length === 0 && <div
+        className={'receipt-dropzone' + (receiptDragActive ? ' is-dragging' : '')}
+        role="button"
+        tabIndex={0}
+        aria-label="Rechnung per Drag and Drop hinzufügen oder Datei auswählen"
+        onClick={() => receiptInput.current?.click()}
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); receiptInput.current?.click() } }}
+        onDragEnter={event => { event.preventDefault(); setReceiptDragActive(true) }}
+        onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; setReceiptDragActive(true) }}
+        onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setReceiptDragActive(false) }}
+        onDrop={handleReceiptDrop}
+      >
+        <span className="receipt-dropzone-icon"><FileUp size={17}/></span>
+        <span className="receipt-dropzone-copy"><strong>Rechnung hier ablegen</strong><small>PDF oder Bild per Drag & Drop hinzufügen</small></span>
+        <span className="receipt-dropzone-action">Datei auswählen</span>
+      </div>}
       {invoiceLines.length > 0 ? <div className="invoice-lines-panel full">
         <div className="invoice-currency-row"><label className="field"><span>Währung auf dem Beleg</span><select value={purchaseCurrency} onChange={e => setPurchaseCurrency(e.target.value as CurrencyCode)}>{availableCurrencies.map(option => <option key={option.code} value={option.code}>{option.code} · {option.label}</option>)}</select></label><span>Erkannte Beträge werden mit dem EZB-Referenzkurs in EUR umgerechnet.</span></div>
         <div className="invoice-lines-heading"><div><strong>{invoiceLines.length} erkannte Positionen</strong><small>Sichere Positionen sind vorausgewählt. Unsichere Erkennungen musst du aktiv auswählen. Prüfe Namen, Stückzahl und Gesamtpreis je Position.</small></div><span>{selectedLines.length} ausgewählt</span></div>

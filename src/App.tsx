@@ -2181,7 +2181,7 @@ function ProductModal({ product, folders, defaultFolder, onClose, onSave, exchan
     setShowForm(true)
     setReceiptDetectionBusy(true)
     try {
-      const extracted = await readInvoiceSource(file)
+      const extracted = await readInvoiceSource(file, () => undefined)
       const label = detectReceiptLabel(file.name, extracted.text || '')
       setAdditionalReceiptFiles(current => current.map(item => item.file === file ? { ...item, label } : item))
     } catch {

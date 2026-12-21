@@ -489,3 +489,69 @@ button[aria-busy="true"],button:disabled.is-loading{cursor:progress}
   .scan-progress,.receipt-loading{animation:none!important;transition:none!important;filter:none!important;transform:none!important;clip-path:none!important}
   .inventory-card-list .motion-mask-reveal{animation:none!important}
 }
+
+/* Final mobile header cleanup: remove every overlay, blur and glow from the top bar. */
+.topbar,
+.topbar::before,
+.topbar::after{
+  position:relative;
+  z-index:6;
+  isolation:isolate;
+  background:#fff!important;
+  background-image:none!important;
+  box-shadow:none!important;
+  filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  text-shadow:none!important;
+}
+.topbar>*{
+  position:relative;
+  z-index:1;
+  filter:none!important;
+  text-shadow:none!important;
+}
+.topbar .top-icon,
+.topbar .theme-toggle,
+.topbar .top-avatar-button,
+.topbar .topbar-right .top-avatar-button{
+  box-shadow:none!important;
+  filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+.topbar .top-icon{
+  background:transparent!important;
+}
+.topbar .theme-toggle{
+  background:#f0f2f5!important;
+  border:1px solid #e2e6ed!important;
+}
+.topbar .top-avatar-button,
+.topbar .topbar-right .top-avatar-button{
+  background:#eee2fa!important;
+  border:1px solid #e1d0f0!important;
+}
+:root[data-theme="dark"] .topbar,
+:root[data-theme="dark"] .topbar::before,
+:root[data-theme="dark"] .topbar::after{
+  background:#0e1221!important;
+  background-image:none!important;
+  border-bottom:1px solid #252b40!important;
+  box-shadow:none!important;
+  filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+:root[data-theme="dark"] .topbar .top-icon{
+  background:transparent!important;
+}
+:root[data-theme="dark"] .topbar .theme-toggle{
+  background:#20283c!important;
+  border:1px solid #303a50!important;
+}
+:root[data-theme="dark"] .topbar .top-avatar-button,
+:root[data-theme="dark"] .topbar .topbar-right .top-avatar-button{
+  background:#765092!important;
+  border:1px solid #765092!important;
+}

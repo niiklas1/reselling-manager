@@ -595,3 +595,30 @@ button[aria-busy="true"],button:disabled.is-loading{cursor:progress}
   -webkit-backdrop-filter:none!important;
   backdrop-filter:none!important;
 }
+
+/* Definitive header shadow removal: no drop shadow or pseudo-overlay on the mobile top bar. */
+.app-shell .topbar,
+:root[data-theme="dark"] .app-shell .topbar{
+  box-shadow:none!important;
+  filter:none!important;
+  -webkit-filter:none!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+  background-image:none!important;
+}
+.app-shell .topbar::before,
+.app-shell .topbar::after{
+  content:none!important;
+  display:none!important;
+  box-shadow:none!important;
+  filter:none!important;
+  opacity:0!important;
+}
+.app-shell .topbar .top-icon,
+.app-shell .topbar .theme-toggle,
+.app-shell .topbar .top-avatar-button,
+.app-shell .topbar .topbar-right .top-avatar-button{
+  box-shadow:none!important;
+  filter:none!important;
+  -webkit-filter:none!important;
+}

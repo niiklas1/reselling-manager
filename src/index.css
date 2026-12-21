@@ -1288,3 +1288,14 @@ body{background:#f6f7f9}
   -webkit-backdrop-filter:none;
   backdrop-filter:none;
 }
+
+/* Mobile product picker: use equal inner spacing on every side of the choice cards. */
+@media screen and (max-width:600px){
+  .product-modal-card{
+    max-height:calc(100dvh - 24px);
+    overflow-y:auto;
+  }
+  .product-modal-card .invoice-entry{
+    padding:16px;
+  }
+}

@@ -555,3 +555,43 @@ button[aria-busy="true"],button:disabled.is-loading{cursor:progress}
   background:#765092!important;
   border:1px solid #765092!important;
 }
+
+/* Mobile top bar: keep only a very soft separation shadow; never shade the controls. */
+@media screen and (max-width:720px){
+  .app-shell .topbar{
+    background:#101427!important;
+    background-image:none!important;
+    box-shadow:0 2px 5px rgba(0,0,0,.10)!important;
+    filter:none!important;
+    -webkit-backdrop-filter:none!important;
+    backdrop-filter:none!important;
+    isolation:isolate;
+  }
+  .app-shell .topbar::before,
+  .app-shell .topbar::after{
+    content:none!important;
+    display:none!important;
+    box-shadow:none!important;
+    filter:none!important;
+  }
+  .app-shell .topbar>*,
+  .app-shell .topbar button,
+  .app-shell .topbar button svg{
+    filter:none!important;
+    text-shadow:none!important;
+    box-shadow:none!important;
+  }
+  .app-shell .topbar .theme-toggle,
+  .app-shell .topbar .top-avatar-button,
+  .app-shell .topbar .topbar-right .top-avatar-button{
+    box-shadow:none!important;
+    filter:none!important;
+  }
+}
+:root[data-theme="dark"] .app-shell .topbar{
+  background:#101427!important;
+  background-image:none!important;
+  box-shadow:0 2px 5px rgba(0,0,0,.10)!important;
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}

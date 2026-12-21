@@ -251,7 +251,7 @@ export function groupSalesByProduct(products: AnalyticsProduct[]): SalesBreakdow
   const groups = new Map<string, AnalyticsProduct[]>()
   for (const product of products) {
     const label = product.name.trim() || 'Unbenanntes Produkt'
-    const key = label.toLocaleLowerCase('de-DE') + '|' + (product.platform || '').toLocaleLowerCase('de-DE')
+    const key = label.toLocaleLowerCase('de-DE')
     const rows = groups.get(key) || []
     rows.push(product)
     groups.set(key, rows)

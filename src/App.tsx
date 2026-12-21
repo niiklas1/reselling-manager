@@ -1641,7 +1641,7 @@ function App() {
             </>
           )}
 
-          {section === 'Auswertungen' && <AnalyticsDashboard products={products} formatMoney={money} onAddProduct={openNew}/ >}
+          {section === 'Auswertungen' && <AnalyticsDashboard products={products} formatMoney={money} onAddProduct={openNew} />}
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>

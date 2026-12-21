@@ -1271,3 +1271,20 @@ body{background:#f6f7f9}
   .receipt-dropzone{grid-column:1/-1;min-height:62px;padding:9px}
   .receipt-dropzone-action{font-size:8px}
 }
+
+
+/* Header refinement: keep the top controls crisp, without a translucent shadow overlay. */
+.topbar{
+  position:relative;
+  isolation:isolate;
+  background:#fff;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}
+:root[data-theme="dark"] .topbar{
+  background:#101427;
+  box-shadow:none;
+  -webkit-backdrop-filter:none;
+  backdrop-filter:none;
+}

@@ -2008,3 +2008,5 @@ body{background:#f6f7f9}
   .analytics-chart-summary strong{font-size:20px}
   .analytics-breakdown-count{font-size:7px}
 }
+
+.analytics-bar-track span.is-negative{background:linear-gradient(90deg,#e58b98,#cb6173)}

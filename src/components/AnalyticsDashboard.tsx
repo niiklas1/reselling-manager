@@ -104,7 +104,8 @@ function TrendChart({ points, metric, formatMoney }: {
   const plot = { left: 94, right: 742, top: 20, bottom: 220 }
   const values = points.map(point => point[metric])
   const minValue = metric === 'profit' ? Math.min(0, ...values) : 0
-  const maxValue = Math.max(0, ...values)
+  const rawMaxValue = Math.max(0, ...values)
+  const maxValue = rawMaxValue === minValue ? minValue + 1 : rawMaxValue
   const spread = maxValue - minValue || 1
   const y = (value: number) => plot.bottom - ((value - minValue) / spread) * (plot.bottom - plot.top)
   const x = (index: number) => points.length <= 1
@@ -158,7 +159,7 @@ function BreakdownList({ title, description, items, formatMoney, emptyText }: {
   formatMoney: (value: number) => string
   emptyText: string
 }) {
-  const positiveMax = Math.max(1, ...items.map(item => Math.max(0, item.profit)))
+  const profitMax = Math.max(1, ...items.map(item => Math.abs(item.profit)))
   return <section className="analytics-card analytics-breakdown-card">
     <div className="analytics-card-heading"><div><h2>{title}</h2><p>{description}</p></div><Tag size={17}/></div>
     {items.length ? <div className="analytics-breakdown-list">
@@ -168,7 +169,7 @@ function BreakdownList({ title, description, items, formatMoney, emptyText }: {
           <strong title={item.label}>{item.label}</strong>
           <span className="analytics-breakdown-count">{item.count} {item.count === 1 ? 'Verkauf' : 'Verkäufe'}</span>
         </div>
-        <div className="analytics-bar-track"><span style={{ width: Math.max(0, item.profit) / positiveMax * 100 + '%' }}/></div>
+        <div className="analytics-bar-track"><span className={item.profit < 0 ? 'is-negative' : ''} style={{ width: Math.abs(item.profit) / profitMax * 100 + '%' }}/></div>
         <div className={'analytics-breakdown-value ' + (item.profit < 0 ? 'is-negative' : '')}>{formatMoney(item.profit)}</div>
       </div>)}
     </div> : <div className="analytics-inline-empty">{emptyText}</div>}
@@ -302,7 +303,7 @@ export default function AnalyticsDashboard({ products, formatMoney, onAddProduct
           <span>{chartMetric === 'revenue' ? 'Umsatz im Zeitraum' : 'Gewinn im Zeitraum'}</span>
         </div>
         <div className="analytics-chart-plot">
-          <TrendChart points={trend} metric={chartMetric} formatMoney={formatMoney}/>
+          {current.count ? <TrendChart points={trend} metric={chartMetric} formatMoney={formatMoney}/> : <div className="analytics-chart-empty">Für diesen Zeitraum liegen noch keine datierten Verkäufe vor.</div>}
         </div>
         <div className="analytics-chart-footer"><span><i className={'analytics-chart-legend ' + chartMetric}/>{chartMetric === 'revenue' ? 'Umsatz' : 'Realisierter Gewinn'}</span><small>{interval === 'day' ? 'Tageswerte' : interval === 'week' ? 'Wochenwerte' : 'Monatswerte'}</small></div>
       </section>

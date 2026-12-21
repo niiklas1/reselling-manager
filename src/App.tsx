@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import AuthScreen from './components/AuthScreen'
+import AnalyticsDashboard from './components/AnalyticsDashboard'
 import { supabase, CLOUD_RECEIPT_PREFIX, uploadCloudReceipt, downloadCloudReceipt, deleteCloudReceipt } from './lib/supabase'
 import {
   AlertCircle, ArrowDownToLine, ArrowUpRight, Box, ChartNoAxesCombined, ChevronDown,
@@ -1640,7 +1641,7 @@ function App() {
             </>
           )}
 
-          {section === 'Auswertungen' && <section className="panel coming-panel"><div className="coming-icon"><Sparkles size={23}/></div><h2>Auswertungen</h2><p>Hier bauen wir deine Monatsübersichten, Gewinnentwicklung und Plattformvergleiche auf.</p><span className="coming-tag">WIRD ALS NÄCHSTES ERWEITERT</span></section>}
+          {section === 'Auswertungen' && <AnalyticsDashboard products={products} formatMoney={money} onAddProduct={openNew}/ >}
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>

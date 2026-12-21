@@ -1460,7 +1460,6 @@ function App() {
     { label: 'Produkte', icon: Package },
     { label: 'Verkäufe', icon: ShoppingBag },
     { label: 'Auswertungen', icon: ChartNoAxesCombined },
-    { label: 'Account Generator', icon: Sparkles },
   ]
 
   if (authLoading) {
@@ -1642,7 +1641,6 @@ function App() {
           )}
 
           {section === 'Auswertungen' && <section className="panel coming-panel"><div className="coming-icon"><Sparkles size={23}/></div><h2>Auswertungen</h2><p>Hier bauen wir deine Monatsübersichten, Gewinnentwicklung und Plattformvergleiche auf.</p><span className="coming-tag">WIRD ALS NÄCHSTES ERWEITERT</span></section>}
-          {section === 'Account Generator' && <AccountGenerator accessToken={authSession.access_token}/>} 
           {section === 'Einstellungen' && <section className="panel settings-panel">
             <div className="settings-intro"><div><span className="overline">WORKSPACE & KONTO</span><h2>Einstellungen</h2><p>Verwalte deine persönlichen Anzeigeoptionen und Kontoeinstellungen.</p></div><span className="settings-account-pill">Google-Konto</span></div>
             <div className="setting-row settings-account-row"><div><strong>Angemeldet als</strong><span>{authSession?.user.email}</span></div><span className="setting-pill">Privater Workspace</span></div>

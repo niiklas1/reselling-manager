@@ -1299,3 +1299,59 @@ body{background:#f6f7f9}
     padding:16px;
   }
 }
+
+/* Backup card layout: constrain every action to the card and prevent flex overflow. */
+.settings-panel .backup-section{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+.settings-panel .backup-heading,
+.settings-panel .backup-heading>div{
+  min-width:0;
+  max-width:100%;
+}
+.settings-panel .backup-actions{
+  display:grid!important;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+  gap:10px;
+  width:100%;
+  min-width:0;
+}
+.settings-panel .backup-actions>button{
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:9px;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  min-height:58px;
+  height:auto;
+  padding:13px 15px;
+  white-space:normal;
+  text-align:center;
+  line-height:1.4;
+  overflow-wrap:anywhere;
+  box-sizing:border-box;
+}
+.settings-panel .backup-actions>button svg{
+  flex:0 0 auto;
+}
+.settings-panel .backup-message{
+  width:100%;
+  min-width:0;
+  box-sizing:border-box;
+  overflow-wrap:anywhere;
+}
+@media(max-width:900px){
+  .settings-panel .backup-actions{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .settings-panel .backup-actions>button{
+    min-height:54px;
+    justify-content:flex-start;
+    text-align:left;
+  }
+}
